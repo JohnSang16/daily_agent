@@ -47,6 +47,8 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, p in
             if p == .active, state.configured, state.isStale { Task { await state.refresh() } }
+            // a new day while the app stayed in memory: the check in opens on the first look, not just a cold launch
+            if p == .active, CheckinGate.due, !state.checkinOpen { withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true } }
         }
         .onAppear { if !state.configured { screen = .settings } }
         .preferredColorScheme(light ? .light : .dark)

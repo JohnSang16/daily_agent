@@ -12,6 +12,7 @@ struct DashboardView: View {
     }
 
     var body: some View {
+        GeometryReader { g in
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 ScreenHeader(title: title, hold: { state.jumpTo = .settings }) {
@@ -42,8 +43,11 @@ struct DashboardView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true).reveal(4)
                 eodSection.reveal(5)
-                footer.padding(.top, 8).reveal(6)
+                Spacer(minLength: 4)
+                footer.reveal(6)
             }
+            // fill the screen: the footer sits just over the tab bar, never floating mid page
+            .frame(minHeight: max(g.size.height - 114, 0), alignment: .top)
             .page()
             .animation(Theme.spring, value: state.today)
             .animation(Theme.spring, value: state.checkin)
@@ -51,6 +55,7 @@ struct DashboardView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await state.refresh() }
+        }
         .task { if state.isStale { await state.refresh() } }
         .task { await state.loadMoneyGoals() }
         .sheet(item: $picked) { t in TaskSheet(task: t).environmentObject(state) }
@@ -61,12 +66,7 @@ struct DashboardView: View {
     @ViewBuilder
     private var eodSection: some View {
         if let e = state.eod, !e.answered {
-            if checkinDue(Date(), answered: false) || eodForced {
-                EodCard(eod: e)
-            } else {
-                Button("log today") { eodForced = true }
-                    .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity, minHeight: 44)
-            }
+            if checkinDue(Date(), answered: false) || eodForced { EodCard(eod: e) }
         }
     }
 
@@ -103,23 +103,27 @@ struct DashboardView: View {
         .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 8, trailing: 16))
     }
 
-    /// Only the updated time. Sync problems live in settings, one tap away.
+    /// One quiet line: log today, sync issues (opens settings), and when it last updated.
     private var footer: some View {
-        VStack(alignment: .center, spacing: 4) {
-            if !state.syncLines.isEmpty {
-                Button { state.jumpTo = .settings } label: {
-                    Text("\(state.syncLines.count) sync \(state.syncLines.count == 1 ? "issue" : "issues"), open settings")
-                        .foregroundStyle(Theme.accent)
+        let showLog = state.eod.map { !$0.answered } == true && !eodForced && !checkinDue(Date(), answered: false)
+        let issues = state.syncLines.count
+        return VStack(spacing: 2) {
+            HStack(spacing: 6) {
+                if showLog {
+                    Button("log today") { withAnimation(Theme.spring) { eodForced = true } }.foregroundStyle(Theme.secondary)
+                    Text("·")
                 }
-                .buttonStyle(.plain)
+                if issues > 0 {
+                    Button("\(issues) sync \(issues == 1 ? "issue" : "issues")") { state.jumpTo = .settings }.foregroundStyle(Theme.accent)
+                    Text("·")
+                }
+                if let at = state.lastUpdated { Text((state.offline ? "offline, " : "updated ") + timeText(at)) }
             }
-            if let p = state.problem, state.today != nil { Text(p) }
-            if let at = state.lastUpdated {
-                Text((state.offline ? "offline. last updated " : "updated ") + timeText(at))
-            }
+            .buttonStyle(.plain)
+            if let p = state.problem, state.today != nil { Text(p).lineLimit(1) }
         }
-        .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+        .frame(maxWidth: .infinity, minHeight: 32)
     }
 
     private func timeText(_ d: Date) -> String {
@@ -206,10 +210,19 @@ struct HeroCard: View {
                             .font(.geist(size: 13, weight: .medium))
                             .foregroundStyle(started == nil && task.atRisk ? Theme.accent : Theme.title)
                         Spacer()
-                        Text("›").font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+                        // obvious target for done, snooze and the rest
+                        HStack(spacing: 5) {
+                            Text("options").font(.geist(size: 13, weight: .medium))
+                            Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.title)
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(Capsule().fill(Theme.card2))
+                        .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
                     }
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("open \(task.title)")
+                .buttonStyle(PressStyle()).accessibilityLabel("options for \(task.title)")
                 Text(task.title).font(.geist(size: 20, weight: .medium)).tracking(-0.4).lineSpacing(2)
                     .foregroundStyle(Theme.title).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {

@@ -544,6 +544,7 @@ func brandMark(_ merchant: String) -> String? {
     if m.contains("spotify") { return "brand-spotify" }
     if m.contains("icloud") { return "brand-icloud" }
     if m.hasPrefix("shell") { return "brand-shell" }
+    if m.contains("supabase") { return "brand-supabase" }
     return nil
 }
 

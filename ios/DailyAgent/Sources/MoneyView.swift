@@ -51,9 +51,10 @@ struct MoneyOverviewView: View {
 
     var body: some View {
         if let s = state.summary {
-            let split = periodSplit(s.daily.map(\.cumulativeSpendCents), days: 30)
+            let cum = s.daily.map(\.cumulativeSpendCents), days = state.spendDays
+            let split = days > 0 ? periodSplit(cum, days: days) : (now: allTime(cum), before: [Int]())
             VStack(alignment: .leading, spacing: 8) {
-                hero(split).reveal(0)
+                hero(split, axis: axis(s, days)).reveal(0)
                 if let r = state.recurring, !r.items.isEmpty { bills(r).reveal(1) }
                 categories(s).reveal(2)
             }
@@ -62,37 +63,57 @@ struct MoneyOverviewView: View {
         }
     }
 
-    private func hero(_ split: (now: [Int], before: [Int])) -> some View {
-        let spent = split.now.last ?? 0, before = split.before.last
+    private func hero(_ split: (now: [Int], before: [Int]), axis: [String]) -> some View {
+        let spent = split.now.last ?? 0, before = split.before.last, days = state.spendDays
+        let span = days == 7 ? "7 days" : "30 days"
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                sectionLabel("spent, last 30 days")
+                sectionLabel(days == 0 ? "spent, all time" : "spent, last \(span)")
                 Spacer()
-                HStack(spacing: 12) {
-                    HStack(spacing: 5) { Capsule().fill(Theme.title).frame(width: 12, height: 2); Text("now") }
-                    if !split.before.isEmpty {
-                        HStack(spacing: 5) {
-                            Line().stroke(Theme.tertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).frame(width: 12, height: 1.5)
-                            Text("before")
-                        }
-                    }
-                }
-                .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+                RangePicker(days: Binding(get: { state.spendDays }, set: { d in
+                    withAnimation(Theme.spring) { state.spendDays = d }
+                    Task { await state.loadSpend() }
+                }))
             }
             Text(dollars(spent)).font(.geist(size: 46, weight: .light)).tracking(-2).monospacedDigit()
                 .foregroundStyle(Theme.title).contentTransition(.numericText())
-            if let before {
+            if let before, days > 0 {
                 let d = before - spent
-                Text(d >= 0 ? "\(dollars(d)) less than the 30 days before" : "\(dollars(-d)) more than the 30 days before")
+                Text(d >= 0 ? "\(dollars(d)) less than the \(span) before" : "\(dollars(-d)) more than the \(span) before")
                     .font(.geist(size: 13)).foregroundStyle(d >= 0 ? Theme.secondary : Theme.accent)
+            } else if days == 0 {
+                Text("since \(axis.first ?? "your first sync")").font(.geist(size: 13)).foregroundStyle(Theme.secondary)
             }
             SpendChart(now: split.now, before: split.before).frame(height: 144).padding(.top, 8)
-            HStack {
-                Text(axisDay(-29)); Spacer(); Text(axisDay(-15)); Spacer(); Text("today")
+            HStack(alignment: .firstTextBaseline) {
+                Text(axis[0]); Spacer(); Text(axis[1]); Spacer(); Text("today")
             }
             .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.top, -2)
+            if !split.before.isEmpty {
+                HStack(spacing: 12) {
+                    HStack(spacing: 5) { Capsule().fill(Theme.title).frame(width: 12, height: 2); Text("now") }
+                    HStack(spacing: 5) {
+                        Line().stroke(Theme.tertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).frame(width: 12, height: 1.5)
+                        Text("the \(span) before")
+                    }
+                }
+                .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.top, 2)
+            }
         }
         .padding(.horizontal, 2).padding(.top, 6).padding(.bottom, 4)
+    }
+
+    /// All time starts at the first day anything was spent.
+    private func allTime(_ cum: [Int]) -> [Int] {
+        Array(cum.drop { $0 == 0 })
+    }
+
+    /// Start and middle labels under the chart.
+    private func axis(_ s: MoneySummary, _ days: Int) -> [String] {
+        if days > 0 { return [axisDay(-(days - 1)), axisDay(-(days / 2))] }
+        let pts = s.daily.drop { $0.cumulativeSpendCents == 0 }.map(\.date)
+        guard let first = pts.first else { return ["", ""] }
+        return [shortDue(first), shortDue(pts[pts.count / 2])]
     }
 
     private func axisDay(_ off: Int) -> String {
@@ -506,6 +527,7 @@ struct GoalsView: View {
     @EnvironmentObject var state: AppState
     @State private var editing: BudgetGoal?
     @State private var adding = false
+    @State private var season: Int?  // nil: the nearest season that hasn't ended
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -586,11 +608,20 @@ struct GoalsView: View {
         .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 
+    /// One season's goals at a time, the stretch goal always on top.
     private var savings: some View {
-        let goals = (state.moneyGoals?.stretch.map { [$0] } ?? []) + (state.moneyGoals?.seasons.flatMap(\.goals) ?? [])
+        let seasons = state.moneyGoals?.seasons ?? []
+        let today = dayString(Date())
+        let pick = min(season ?? seasons.firstIndex { $0.due >= today } ?? 0, max(seasons.count - 1, 0))
+        let goals = (state.moneyGoals?.stretch.map { [$0] } ?? []) + (seasons.indices.contains(pick) ? seasons[pick].goals : [])
         let saved = goals.filter { $0.kind != "cards_owed" && $0.kind != "income_since" }.map(\.currentCents).reduce(0, +)
         return VStack(alignment: .leading, spacing: 0) {
             cardHead("savings goals", goals.isEmpty ? "" : "\(dollars(saved)) saved").frame(minHeight: 40)
+            if seasons.count > 1 {
+                Segmented(options: seasons.map { "by " + shortDue($0.due) },
+                          selection: Binding(get: { pick }, set: { i in withAnimation(Theme.spring) { season = i } }))
+                    .padding(.bottom, 6)
+            }
             if goals.isEmpty { Text("no goals yet.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.bottom, 10) }
             ForEach(Array(goals.enumerated()), id: \.element.id) { i, g in ListRow(first: i == 0) { goalRow(g) }.padding(.vertical, 6) }
         }
@@ -658,5 +689,28 @@ struct ArcGauge: View {
         }
         .animation(.easeOut(duration: 1.4), value: fraction)
         .onAppear { withAnimation(.easeOut(duration: 1.4).delay(0.1)) { shown = true } }
+    }
+}
+
+/// 7d, 30d, all: a small pill toggle with a sliding knob, for the spend chart's range.
+struct RangePicker: View {
+    @Binding var days: Int
+    @Namespace private var knob
+    private let options: [(Int, String)] = [(7, "7d"), (30, "30d"), (0, "all")]
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.0) { d, label in
+                Button { days = d } label: {
+                    Text(label).font(.geist(size: 12.5, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(days == d ? Theme.title : Theme.tertiary)
+                        .frame(minWidth: 40, minHeight: 28)
+                        .background { if days == d { Capsule().fill(Theme.card).matchedGeometryEffect(id: "k", in: knob) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(days == d ? .isSelected : [])
+            }
+        }
+        .padding(2).background(Capsule().fill(Theme.card2))
+        .sensoryFeedback(.selection, trigger: days)
     }
 }
