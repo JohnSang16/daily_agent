@@ -102,16 +102,32 @@ struct CalendarView: View {
             } else if rows.isEmpty && blocks.isEmpty {
                 Text("nothing booked. a good day for deep work.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 8).padding(.horizontal, 2)
             }
-            ForEach(rows) { it in
+            let tasks = rows.filter(\.isTask), allDay = rows.filter { !$0.isTask }
+            // what's due: the same ring rows as today's plan, the first one's time in orange
+            if !tasks.isEmpty { VStack(spacing: 0) { ForEach(Array(tasks.enumerated()), id: \.element.id) { i, it in
                 tappable(it) {
-                    HStack(spacing: 10) {
-                        Circle().fill(it.isTask ? Theme.title : .clear).overlay(Circle().stroke(Theme.title, lineWidth: 1.2)).frame(width: 7, height: 7)
-                        Text(it.title).font(.geist(size: 15)).foregroundStyle(Theme.title).lineLimit(1)
-                        if it.isFirst { FirstTag() }
-                        Spacer(minLength: 0)
-                        Text(it.timeText).font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                    HStack(spacing: 12) {
+                        Circle().strokeBorder(Theme.tertiary, lineWidth: 1.2).frame(width: 20, height: 20).frame(width: 22)
+                        Text(it.title).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(it.timeText).font(.geist(size: 12)).monospacedDigit().lineLimit(1)
+                            .foregroundStyle(it.isFirst ? Theme.accent : Theme.tertiary)
                     }
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 36)
+                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.hair).frame(height: 0.5) } }
+                }
+            } } }
+            // all day events: the timeline's block style, above the hours
+            ForEach(allDay) { it in
+                tappable(it) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(it.title).font(.geist(size: 13)).foregroundStyle(Theme.title).lineLimit(1)
+                        Text("all day").font(.geist(size: 11)).foregroundStyle(Theme.tertiary)
+                    }
+                    .padding(.horizontal, 11).padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card2))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hair, lineWidth: 0.5))
                 }
             }
             if !blocks.isEmpty { timeline(blocks) }
