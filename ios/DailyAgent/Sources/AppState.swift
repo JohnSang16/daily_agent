@@ -32,6 +32,7 @@ final class AppState: ObservableObject {
     @Published var budgets: [BudgetGoal] = []
     @Published var moneyGoals: MoneyGoals?
     @Published var moneyTab: MoneyTab = .overview
+    @Published var flow: MoneyFlow?  // spec 23, follows spendDays
     @Published var spendDays = 30  // the overview's range: 7, 30, or 0 for all time
     /// set to switch screens from inside a screen (the dashboard stretch card opens money goals)
     @Published var jumpTo: Screen?
@@ -318,6 +319,7 @@ final class AppState: ObservableObject {
             async let g: MoneyGoals = c.get("/money/goals")
             let (s1, b1, bk1, p1, r1, inc1, g1) = try await (s, b, bk, p, r, inc, g)
             summary = s1; budgets = b1; banks = bk1; page = p1; recurring = r1; incomeRows = inc1.transactions; moneyGoals = g1
+            flow = try? await c.get("/money/flow", query: [URLQueryItem(name: "days", value: String(spendDays))])
         }
     }
 
@@ -325,7 +327,12 @@ final class AppState: ObservableObject {
 
     /// The range toggle: the chart already has 400 days, only where it went needs a refetch.
     func loadSpend() async {
-        await call { c in summary = try await c.get("/money/summary", query: moneyQuery(dailyDays: 400, categoryDays: spendCategoryDays)) }
+        await call { c in
+            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 400, categoryDays: spendCategoryDays))
+            async let f: MoneyFlow? = try? c.get("/money/flow", query: [URLQueryItem(name: "days", value: String(spendDays))])
+            summary = try await s
+            flow = await f
+        }
     }
 
     func loadMoneyGoals() async {

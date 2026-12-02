@@ -14,6 +14,7 @@ from app.models import BankAccount, Budget, SavingsGoal
 from app.money import (
     category_spend,
     daily_cumulative_spend,
+    flow,
     holdings,
     income_since,
     last_months,
@@ -26,6 +27,19 @@ router = APIRouter(dependencies=[Depends(require_token)])
 
 def _today(request: Request, clock: Clock) -> date:
     return clock.now().astimezone(ZoneInfo(request.app.state.settings.user_timezone)).date()
+
+
+@router.get("/money/flow")
+def money_flow(
+    request: Request,
+    days: int = Query(30),
+    clock: Clock = Depends(get_clock),
+):
+    """Spec 23: income vs spend periods, frequent spend and largest purchases for the toggle."""
+    if days not in (0, 7, 30, 90):
+        raise HTTPException(status_code=422, detail="days is 7, 30, 90, or 0 for all time")
+    with request.app.state.session_factory() as db:
+        return flow(db, _today(request, clock), days)
 
 
 @router.get("/money/summary")

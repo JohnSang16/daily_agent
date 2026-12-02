@@ -4,7 +4,7 @@ Moves between my own accounts and credit card payments are not spending or incom
 refund reduces spending instead of counting as income."""
 
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -137,6 +137,9 @@ def category_spend(db: Session, today: date, start: date) -> dict[str, int]:
     return {k: v for k, v in cats.items() if v > 0}
 
 
+NEVER_RECURRING = {"FOOD_AND_DRINK", "PERSONAL_CARE"}
+
+
 def _next_month(d: date) -> date:
     y, m = (d.year, d.month + 1) if d.month < 12 else (d.year + 1, 1)
     return date(y, m, min(d.day, monthrange(y, m)[1]))
@@ -169,6 +172,9 @@ def recurring(db: Session, today: date, lookback_days: int = 100) -> list[dict]:
     ).all()
     groups: dict[str, list] = {}
     for r in rows:
+        # eating out and haircuts repeat, but they are never subscriptions
+        if r.category in NEVER_RECURRING:
+            continue
         if not is_internal(r.category, r.category_detail):
             groups.setdefault(r.merchant.strip().lower(), []).append(r)
     out = []
@@ -181,9 +187,9 @@ def recurring(db: Session, today: date, lookback_days: int = 100) -> list[dict]:
         if any(abs(a - mid) > mid * 0.2 for a in amounts):
             continue
         last = charges[-1]
-        nxt = _next_month(last.posted_date)
-        while nxt < today:  # a missed month still shows the next one ahead, never a past date
-            nxt = _next_month(nxt)
+        if (today - last.posted_date).days > 40:  # skipped a whole cycle: cancelled
+            continue
+        nxt = max(_next_month(last.posted_date), today)  # a few days late shows as due today
         out.append(
             {
                 "merchant": last.merchant,
@@ -230,3 +236,117 @@ def income_since(db: Session, start: date) -> int:
         )
     ).all()
     return sum(c for c, cat, detail in rows if not is_internal(cat, detail))
+
+
+def _periods(today: date, days: int, first: date) -> list[tuple[str, date, date]]:
+    """(label, start, end) oldest first: 6 weeks, 6 months, 4 quarters, or every year."""
+    if days == 7:
+        out = []
+        for k in range(5, -1, -1):
+            end = today - timedelta(days=7 * k)
+            start = end - timedelta(days=6)
+            out.append((f"{start:%b} {start.day}".lower(), start, end))
+        return out
+    if days == 30:
+        out = []
+        for key in last_months(today, 6):
+            y, m = int(key[:4]), int(key[5:])
+            out.append(
+                (
+                    date(y, m, 1).strftime("%b").lower(),
+                    date(y, m, 1),
+                    date(y, m, monthrange(y, m)[1]),
+                )
+            )
+        return out
+    if days == 90:
+        out, y, q = [], today.year, (today.month - 1) // 3
+        for _ in range(4):
+            start = date(y, q * 3 + 1, 1)
+            end_m = q * 3 + 3
+            out.append((f"q{q + 1}", start, date(y, end_m, monthrange(y, end_m)[1])))
+            y, q = (y, q - 1) if q > 0 else (y - 1, 3)
+        return out[::-1]
+    return [(str(y), date(y, 1, 1), date(y, 12, 31)) for y in range(first.year, today.year + 1)]
+
+
+def flow(db: Session, today: date, days: int) -> dict:
+    """Income vs spend per period, plus the range's frequent merchants and largest charges.
+    Same rules as month_totals: internal moves never count, a refund takes spending back."""
+    rows = db.execute(
+        select(
+            Transaction.posted_date,
+            Transaction.direction,
+            Transaction.amount_cents,
+            Transaction.category,
+            Transaction.category_detail,
+            Transaction.merchant,
+        )
+        .join(BankAccount, BankAccount.id == Transaction.account_id)
+        .where(BankAccount.enabled.is_(True), Transaction.posted_date <= today)
+    ).all()
+    rows = [r for r in rows if not is_internal(r.category, r.category_detail)]
+    first = min((r.posted_date for r in rows), default=today)
+    periods = []
+    for label, start, end in _periods(today, days, first):
+        inc, out, sources, cats = 0, 0, {}, {}
+        for r in rows:
+            if not start <= r.posted_date <= end:
+                continue
+            if r.direction == "in" and r.category == "INCOME":
+                inc += r.amount_cents
+                sources[r.merchant] = sources.get(r.merchant, 0) + r.amount_cents
+                continue
+            signed = r.amount_cents if r.direction == "out" else -r.amount_cents
+            out += signed
+            cats[r.category or "OTHER"] = cats.get(r.category or "OTHER", 0) + signed
+        top = sorted(sources.items(), key=lambda kv: -kv[1])[:3]
+        periods.append(
+            {
+                "label": label,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "income_cents": inc,
+                "spend_cents": max(out, 0),
+                "income_sources": [{"name": n, "cents": v} for n, v in top],
+                "categories": [
+                    {"category": k, "cents": v}
+                    for k, v in sorted(cats.items(), key=lambda kv: -kv[1])
+                    if v > 0
+                ],
+            }
+        )
+    since = today - timedelta(days=days - 1) if days else first
+    charges = [
+        r
+        for r in rows
+        if r.direction == "out" and r.posted_date >= since and r.category != "INCOME"
+    ]
+    by: dict[str, list[int]] = {}
+    for r in charges:
+        by.setdefault(r.merchant, []).append(r.amount_cents)
+    frequent = sorted(
+        ((m, v) for m, v in by.items() if len(v) >= 2), key=lambda mv: (-len(mv[1]), mv[0])
+    )[:4]
+    largest = sorted(charges, key=lambda r: -r.amount_cents)[:3]
+    return {
+        "periods": periods,
+        "frequent": [
+            {
+                "merchant": m,
+                "count": len(v),
+                "total_cents": sum(v),
+                "average_cents": sum(v) // len(v),
+            }
+            for m, v in frequent
+        ],
+        "largest": [
+            {
+                "merchant": r.merchant,
+                "date": r.posted_date.isoformat(),
+                "category": r.category,
+                "amount_cents": r.amount_cents,
+            }
+            for r in largest
+        ],
+    }

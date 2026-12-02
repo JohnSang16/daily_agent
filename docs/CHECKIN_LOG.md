@@ -180,3 +180,8 @@ Next step: create the iOS OAuth client in Google Cloud for `com.johnsang.dailyag
 ## 2026-12-02: phone feedback, round 2
 What: money overview gets a 7d, 30d, all toggle (chart from 400 days of daily totals, where it went refetched per range), a Supabase brand mark, savings goals show one season at a time with a picker, Today fills the screen with a one line footer, the hero card's › is an "options" pill, the check in also opens on the first foreground of a new day, and the dream life board always shows.
 Tests: iOS typecheck and Checks/main.swift passed. Previewed with the offscreen render and approved by John. No backend change.
+
+## 2026-12-02: money overview, income vs spend (spec 23)
+What: subscriptions skip food and personal care, drop anything quiet for 40 days, and can be hidden by holding a row. `GET /money/flow?days=` gives income vs spend per period (6 weeks, 6 months, 4 quarters, or years), income sources, categories, frequent spend and the 3 largest purchases, with internal moves left out. The overview now reads hero, where it went, income vs spend (boxed periods, tap to pick, rows open), frequent spend, largest purchases, subscriptions. The income vs spend card left Activity.
+Tests: 390 passed (AC23.1 to AC23.3 failed first), ruff clean on touched files, iOS typecheck and Checks/main.swift passed. Design approved from the HTML preview.
+Next step: on the host, `alembic upgrade head` and restart the agent.
