@@ -11,6 +11,7 @@ enum Theme {
     static let body = Color(white: 0.863)
     static let secondary = Color(white: 0.643)
     static let tertiary = Color(white: 0.522)  // the lowest allowed for text
+    static let accent = Color(red: 1, green: 0.42, blue: 0.12)  // deep orange, only for what is at risk or needs you
     static let toggle = Color(white: 0.62)  // switch track: the iOS knob is white, so a white track would hide it
 
     static let ease = Animation.easeOut(duration: 0.38)

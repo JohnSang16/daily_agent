@@ -34,6 +34,7 @@ final class AppState: ObservableObject {
     @Published var jumpTo: Screen?
     @Published var incomeRows: [Txn] = []
     @Published var checkin: CheckinDay?
+    @Published var checkinOpen = false  // the morning check in overlay
     @Published var eod: Eod?
     @Published var goals: [GoalItem] = []
     @Published var toast: Toast?

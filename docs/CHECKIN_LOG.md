@@ -153,3 +153,6 @@ Tests and lint: 358 passed, ruff clean, iOS typecheck passed (no Xcode on this M
 Found: bank_accounts has the three Marcus accounts twice (ids 3 to 5 and 9 to 11), so savings and net worth count them double. Turn the second set off in the banks sheet.
 Next step: on the host Mac, `uv run alembic upgrade head`, then `uv run python -m scripts.seed_money_goals`, then build the app.
 Done same day: duplicate Marcus login removed with `DELETE /banks/6` (Plaid item removed too). Backup before the change: `~/projects/daily_agent-backups/dev-before-marcus-dedupe-20261125.sqlite3`.
+
+## 2026-12-02: morning check in (spec 20)
+Added `MorningCheckIn.swift`: a once a day guided check in after the splash, reopened from a sunrise button on the dashboard. Why, one breath, identity, vision board (photos stay on the phone), obstacle and plan (saved through the existing check in endpoint), mantra, and a 10 minute wall stare. Updated the why text. Spec 20 written, with a proposed change to spec 10's no accent and no motion rules. The mac typecheck passes. Not yet run on a phone: the photo picker and the breath animation need a device check.

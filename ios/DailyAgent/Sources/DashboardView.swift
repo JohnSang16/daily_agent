@@ -17,9 +17,17 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 WhyCard().reveal(0)
-                VStack(alignment: .leading, spacing: 4) {
-                    BigTitle(text: f("EEEE"))
-                    Text(f("MMMM d").lowercased()).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        BigTitle(text: f("EEEE"))
+                        Text(f("MMMM d").lowercased()).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                    }
+                    Spacer()
+                    Button { withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true } } label: {
+                        Image(systemName: "sunrise").font(.system(size: 16)).foregroundStyle(CheckinGate.due ? Theme.title : Theme.accent)
+                            .frame(width: 40, height: 40).glass(Circle())
+                    }
+                    .buttonStyle(PressStyle()).accessibilityLabel("morning check in")
                 }
                 if let g = state.moneyGoals?.stretch {
                     Button { state.openMoneyGoals() } label: { StretchCard(goal: g, link: true) }
@@ -288,8 +296,7 @@ struct WhyCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("the why")
-            Text("I do it for God and my family: my parents, wife, future daughter and kids, "
-                 + "and siblings, so they can live a good life. I'll sacrifice my own enjoyment for that.")
+            Text(theWhy)
                 .font(.system(size: 15.5)).foregroundStyle(Theme.title).lineSpacing(4)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
