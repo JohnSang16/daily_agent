@@ -137,6 +137,9 @@ def category_spend(db: Session, today: date, start: date) -> dict[str, int]:
     return {k: v for k, v in cats.items() if v > 0}
 
 
+NEVER_RECURRING = {"FOOD_AND_DRINK", "PERSONAL_CARE"}
+
+
 def _next_month(d: date) -> date:
     y, m = (d.year, d.month + 1) if d.month < 12 else (d.year + 1, 1)
     return date(y, m, min(d.day, monthrange(y, m)[1]))
@@ -169,6 +172,9 @@ def recurring(db: Session, today: date, lookback_days: int = 100) -> list[dict]:
     ).all()
     groups: dict[str, list] = {}
     for r in rows:
+        # eating out and haircuts repeat, but they are never subscriptions
+        if r.category in NEVER_RECURRING:
+            continue
         if not is_internal(r.category, r.category_detail):
             groups.setdefault(r.merchant.strip().lower(), []).append(r)
     out = []
@@ -181,9 +187,9 @@ def recurring(db: Session, today: date, lookback_days: int = 100) -> list[dict]:
         if any(abs(a - mid) > mid * 0.2 for a in amounts):
             continue
         last = charges[-1]
-        nxt = _next_month(last.posted_date)
-        while nxt < today:  # a missed month still shows the next one ahead, never a past date
-            nxt = _next_month(nxt)
+        if (today - last.posted_date).days > 40:  # skipped a whole cycle: cancelled
+            continue
+        nxt = max(_next_month(last.posted_date), today)  # a few days late shows as due today
         out.append(
             {
                 "merchant": last.merchant,
