@@ -26,7 +26,7 @@ from app.api import (
 from app.audit import DbAudit
 from app.clock import SystemClock
 from app.config import Settings
-from app.db import make_session_factory
+from app.db import make_session_factory, migrate
 from app.http_client import GuardedHttpClient
 from app.jobs.runner import Runner, banks_source, default_sources, scheduler_loop
 from app.llm.anthropic_client import AnthropicClient
@@ -59,6 +59,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app):
+        if settings.auto_migrate:
+            migrate(settings.database_url)
         if settings.sync_interval_minutes > 0:
             threading.Thread(
                 target=scheduler_loop,

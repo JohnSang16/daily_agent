@@ -185,3 +185,7 @@ Tests: iOS typecheck and Checks/main.swift passed. Previewed with the offscreen 
 What: subscriptions skip food and personal care, drop anything quiet for 40 days, and can be hidden by holding a row. `GET /money/flow?days=` gives income vs spend per period (6 weeks, 6 months, 4 quarters, or years), income sources, categories, frequent spend and the 3 largest purchases, with internal moves left out. The overview now reads hero, where it went, income vs spend (boxed periods, tap to pick, rows open), frequent spend, largest purchases, subscriptions. The income vs spend card left Activity.
 Tests: 390 passed (AC23.1 to AC23.3 failed first), ruff clean on touched files, iOS typecheck and Checks/main.swift passed. Design approved from the HTML preview.
 Next step: on the host, `alembic upgrade head` and restart the agent.
+
+## 2026-12-02: migrate on start (spec 24)
+What: the agent runs `alembic upgrade head` on its own database when it starts (`AUTO_MIGRATE`, default on), so a deploy is pull and restart. It builds the alembic config in code with no ini file, so the app's logging is untouched.
+Tests: 393 passed (AC24.1 to AC24.3 failed first), ruff clean on touched files.

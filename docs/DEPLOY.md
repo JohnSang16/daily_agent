@@ -11,7 +11,7 @@ The agent is one FastAPI app plus a database. It runs fine on a laptop today. Th
 ## Steps
 1. `uv sync`
 2. Set the environment variables below.
-3. `uv run alembic upgrade head` (run on every deploy).
+3. Migrations run on start (`AUTO_MIGRATE`). By hand: `uv run alembic upgrade head`.
 4. `uv run uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000`
 5. Check `GET /health`, then `GET /today` with `Authorization: Bearer <API_TOKEN>`.
 
@@ -22,6 +22,7 @@ Names are the settings in `app/config.py`, upper case.
 |---|---|---|
 | API_TOKEN | yes | long random bearer token, secret |
 | DATABASE_URL | yes | SQLAlchemy URL |
+| AUTO_MIGRATE | no | upgrade the database on start, default true |
 | USER_TIMEZONE | no | IANA zone, default America/New_York |
 | WORK_START | no | work day start, default 09:00 |
 | WORK_END | no | work day end, default 17:00 |

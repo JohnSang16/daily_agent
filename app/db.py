@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -23,3 +25,13 @@ def make_session_factory(database_url: str):
             dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     return sessionmaker(engine)
+
+
+def migrate(database_url: str) -> None:
+    """Spec 24: upgrade the database to head. No ini file, so app logging is left alone."""
+    from alembic import command, config
+
+    cfg = config.Config()
+    cfg.set_main_option("script_location", str(Path(__file__).resolve().parent.parent / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+    command.upgrade(cfg, "head")
