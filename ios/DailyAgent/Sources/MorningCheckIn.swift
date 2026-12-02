@@ -340,7 +340,7 @@ struct VisionBoard: View {
                             Image(systemName: "plus").font(.system(size: 20, weight: .light))
                             Text(photos.isEmpty ? "add your board" : "add").font(.geist(size: 12.5))
                         }
-                        .foregroundStyle(Theme.secondary).frame(width: 112, height: 150)
+                        .foregroundStyle(Theme.secondary).frame(width: 145, height: 215)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
                     }
                     .accessibilityLabel("add photos to your vision board")
@@ -362,9 +362,6 @@ struct VisionBoard: View {
                     Text(l).font(.geist(size: 26, weight: .light)).tracking(-0.4).foregroundStyle(Theme.title)
                         .fixedSize(horizontal: false, vertical: true)  // wrap, never cut off
                 }
-            } else {
-                Text("swipe through it · \(photos.count) pictures · hold one to caption or remove it")
-                    .font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
             }
         }
         .alert("caption", isPresented: Binding(get: { captioning != nil }, set: { if !$0 { captioning = nil } })) {
@@ -388,7 +385,7 @@ struct VisionBoard: View {
     private func tile(_ p: VisionStore.Photo, tall: Bool) -> some View {
         let k = photos.firstIndex(of: p) ?? 0
         return Image(uiImage: p.image).resizable().scaledToFill()
-            .frame(width: tall ? 150 : 112, height: tall ? 310 : 150)
+            .frame(width: tall ? 200 : 145, height: tall ? 440 : 215)  // big enough to really see them
             .overlay(alignment: .bottomLeading) {
                 if !p.caption.isEmpty {
                     Text(p.caption).font(.geist(size: 17)).foregroundStyle(.white).padding(10)
