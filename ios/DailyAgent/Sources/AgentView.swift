@@ -50,18 +50,19 @@ struct AgentView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
         VStack(spacing: 0) {
-            ZStack(alignment: .trailing) {
-                modeSwitch
+            HStack {
+                BigTitle(text: "Agent")
+                Spacer()
                 if mode == .ask {
                     Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { showChats = true } } label: {
                         Image(systemName: "text.bubble").font(.system(size: 16))
                             .foregroundStyle(Theme.title).frame(width: 44, height: 44).glass(Circle())
                     }
-                    .buttonStyle(PressStyle()).accessibilityLabel("chats")
-                    .padding(.trailing, 12).transition(.opacity)
+                    .buttonStyle(PressStyle()).accessibilityLabel("chats").transition(.opacity)
                 }
             }
-            .padding(.top, 6)
+            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 14)
+            modeSwitch
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
@@ -81,7 +82,7 @@ struct AgentView: View {
                     if let target { withAnimation(Theme.spring) { proxy.scrollTo(target, anchor: .bottom) } }
                 }
             }
-            composer
+            composer.padding(.bottom, 72)  // clear of the tab bar
         }
         .scaleEffect(showChats && !reduceMotion ? 0.94 : 1, anchor: .leading)
         .offset(x: showChats ? -panelWidth * 0.7 : 0)
@@ -160,15 +161,12 @@ struct AgentView: View {
         .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
         .sensoryFeedback(.selection, trigger: mode)
         .frame(maxWidth: .infinity)
-        .padding(.leading, 40)  // clear of the menu button
     }
 
     private var askHome: some View {
         VStack(spacing: 14) {
             Image("Logo").resizable().scaledToFit().frame(width: 56)
             Text("what's on your mind").font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.title)
-            FlowChips(items: ["what's due this week", "daily full", "money this month"]) { send($0) }
-                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .containerRelativeFrame(.vertical, alignment: .center) { h, _ in h - 80 }
@@ -709,74 +707,6 @@ final class Dictation: ObservableObject {
         task?.cancel()
         task = nil
         listening = false
-    }
-}
-
-/// Suggestion chips that wrap onto as many centered lines as they need.
-struct FlowChips: View {
-    let items: [String]
-    let tap: (String) -> Void
-
-    var body: some View {
-        WrapLayout(spacing: 8) {
-            ForEach(items, id: \.self) { t in
-                Button { tap(t) } label: {
-                    Text(t).font(.system(size: 13.5)).foregroundStyle(Theme.body)
-                        .padding(.horizontal, 14).frame(height: 34)
-                        .background(Capsule().fill(Theme.surface))
-                        .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
-                }
-                .buttonStyle(PressStyle())
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-}
-
-/// Lays children out left to right, wrapping to a new centered line when one is full.
-struct WrapLayout: Layout {
-    var spacing: CGFloat = 8
-
-    private func lines(_ width: CGFloat, _ views: Subviews) -> [[(Int, CGSize)]] {
-        var out: [[(Int, CGSize)]] = [[]], used: CGFloat = 0
-        for (i, v) in views.enumerated() {
-            let size = v.sizeThatFits(.unspecified)
-            if used > 0 && used + size.width > width { out.append([]); used = 0 }
-            out[out.count - 1].append((i, size))
-            used += size.width + spacing
-        }
-        return out
-    }
-
-    private func span(_ l: [(Int, CGSize)]) -> CGFloat {
-        var w: CGFloat = 0
-        for (_, size) in l { w += size.width }
-        return w + spacing * CGFloat(max(l.count - 1, 0))
-    }
-
-    private func tallest(_ l: [(Int, CGSize)]) -> CGFloat {
-        var h: CGFloat = 0
-        for (_, size) in l { h = max(h, size.height) }
-        return h
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let ls = lines(proposal.width ?? .infinity, subviews)
-        var height: CGFloat = spacing * CGFloat(max(ls.count - 1, 0)), widest: CGFloat = 0
-        for l in ls { height += tallest(l); widest = max(widest, span(l)) }
-        return CGSize(width: proposal.width ?? widest, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for l in lines(bounds.width, subviews) {
-            var x = bounds.minX + (bounds.width - span(l)) / 2
-            for (i, size) in l {
-                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-            y += tallest(l) + spacing
-        }
     }
 }
 

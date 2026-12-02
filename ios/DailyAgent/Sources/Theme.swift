@@ -137,9 +137,9 @@ extension View {
             .presentationCornerRadius(28).presentationDragIndicator(.visible)
     }
 
-    /// Shared page layout: side gutter and room under the menu button.
+    /// Shared page layout: side gutter, and room over the tab bar.
     func page() -> some View {
-        self.padding(.horizontal, 24).padding(.top, 72).padding(.bottom, 60)
+        self.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 120)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
