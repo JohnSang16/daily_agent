@@ -423,7 +423,27 @@ enum VisionStore {
     }
     private static var captions: [String: String] { UserDefaults.standard.dictionary(forKey: "vision.captions") as? [String: String] ?? [:] }
 
+    /// First run only: the build's VisionSeed folder (never in git) fills the board in file order,
+    /// and "04 japan summer 2027.jpg" becomes that photo's caption. Removing photos later never brings them back.
+    private static func seedOnce() {
+        let key = "vision.seeded"
+        guard !UserDefaults.standard.bool(forKey: key),
+              let seed = Bundle.main.url(forResource: "VisionSeed", withExtension: nil),
+              let files = try? FileManager.default.contentsOfDirectory(at: seed, includingPropertiesForKeys: nil) else { return }
+        UserDefaults.standard.set(true, forKey: key)  // only once a build actually had the photos
+        var c = captions
+        for (i, f) in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).enumerated() {
+            guard let img = UIImage(contentsOfFile: f.path) else { continue }
+            let name = String(format: "0000seed%03d.jpg", i)
+            try? img.jpegData(compressionQuality: 0.8)?.write(to: dir.appendingPathComponent(name), options: .completeFileProtection)
+            let cap = f.deletingPathExtension().lastPathComponent.drop { $0.isNumber }.trimmingCharacters(in: .whitespaces)
+            if !cap.isEmpty { c[name] = cap }
+        }
+        UserDefaults.standard.set(c, forKey: "vision.captions")
+    }
+
     static func load() -> [Photo] {
+        seedOnce()
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
         let caps = captions
         return files.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { f in
