@@ -161,3 +161,8 @@ Added `MorningCheckIn.swift`: a once a day guided check in after the splash, reo
 What: the drawer is replaced by a bottom tab bar with quick add, Today gets the streak chip and the check in, light mode and settings buttons, motivation blocks moved into the morning check in, calendar titled by month, agent header with chats, Rocket Money style goals (gauge, left or over, on track tags, monthly need), and light mode across the app. Spec 21 proposes the matching spec 10 changes, not yet approved.
 Tests: iOS typecheck passed, Checks/main.swift all passed (new checks for streak, tiers, monthly need, on track). No backend change.
 Next step: run on the phone, check the tab bar over the agent composer and the gauge at real budget sizes, and approve or edit the spec 10 diff.
+
+## 2026-12-02: redesign pass 2, matches the preview (spec 21)
+What: Today, Calendar, Agent and Money ported one to one from the HTML preview, checked side by side with an offscreen render in dark and light. Geist bundled, brand marks for Spotify, iCloud and Shell. Removed: today's goal, explanation, deadlines 2 and 3, schedule, the banks tab (now "manage" in activity), the money range toggle, the spend calendar, the season switch. The app now loads every day of the month for the calendar heatmap.
+Tests: iOS typecheck passed, Checks/main.swift all passed (new checks for every new Format helper). No backend change.
+Next step: run on the phone, brand logos and scrolling only show there.

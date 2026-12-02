@@ -23,8 +23,14 @@ Ports the approved HTML redesign (Daily Agent previews, 2026-12-02) into the app
 * AC21.4 Monthly need and on track math (Checks/main.swift).
 * AC21.5 The light mode toggle flips every screen except the check in, homework session and splash.
 
+## Pass 2: one to one with the preview
+* Geist is bundled in the app (Sources/Fonts, OFL license), and every color uses the preview's tokens for dark and light.
+* Today: a week strip of rings (share of input goals hit), the first deadline as a hero card with a start block timer and snooze, a read only plan card, reps and "moving the needle" side by side. Removed from Today: today's goal, the explanation, deadlines 2 and 3, the schedule, the mailbox (now behind "moving the needle"), the stretch card.
+* Calendar: a month heatmap (shade is how busy, outline is something due) and a day timeline. The app now loads every day of the month.
+* Agent: ask and homework segmented control, a glass composer, homework shows what's coming up from iCollege.
+* Money: three tabs, overview, activity, goals. The banks tab is now "manage" in activity. Removed: the range toggle, the spend calendar, the season switch. Overview has the 30 day spend chart against the 30 days before, coming up bills with brand marks, and where it went.
+
 ## Not done
-* The dashed previous period line on the money chart. The chart's range switching is fragile (see MoneyOverviewView comments), so it waits for a device check.
 * Not yet run on a phone: no Xcode on this Mac, only the mac typecheck.
 
 ## Open questions
