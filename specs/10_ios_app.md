@@ -15,12 +15,12 @@ Xcode (free), a Mac, and an iPhone. A free Apple ID signs the app for 7 days at 
 The interactive prototype is `design/prototype.html` (published copy linked in `design/DESIGN_NOTES.md`). It sets the layout, colors, type, and motion. The app follows it unless I change it.
 
 ## Look and feel
-Pure black and white, dark only, with no accent colors (status is shown with words, outlines, and fills instead of colors). One font family (Geist) everywhere, with no serif and no italics. Refined and understated, never loud: lots of space, light weights, all lowercase except titles, no cards, no divider lines, no bullet dots in plain lists (settings, connectors, steps, sources), and no subtitles under titles. The only dots are in the agenda and deadline lists, where a filled dot marks a task and a ring marks an event. The date title is large and light (about 46 px, weight 300, tight tracking) with the month and day under it in small muted type. Spacing and grouping separate things. Nothing animates unless I tap or swipe, except the small working dot.
+Pure black and white, dark by default with a light mode toggle, and one deep orange accent for what is at risk, over, or behind (other status is shown with words, outlines, and fills). One font family (Geist) everywhere, with no serif and no italics. Refined and understated, never loud: lots of space, light weights, all lowercase except titles, no cards, no divider lines, no bullet dots in plain lists (settings, connectors, steps, sources), and no subtitles under titles. The only dots are in the agenda and deadline lists, where a filled dot marks a task and a ring marks an event. The date title is large and light (about 46 px, weight 300, tight tracking) with the month and day under it in small muted type. Spacing and grouping separate things. Nothing animates unless I tap or swipe, except the small working dot.
 
 ## Navigation
-1. **The slide out drawer is the main navigation.** It opens from the menu button or an edge swipe. Its header is the app name, "js ai". The items, in this order: dashboard, calendar, agent, money, digest, settings. The current screen is highlighted. The app always opens on the dashboard.
-2. **Top bar:** only the menu button on the left. No screen name and no tabs. The menu button shows a small dot when there is an unread digest or an approval waiting, and the agent and digest items show the same dot inside the drawer.
-3. **Digest** is its own screen, listed in the drawer between money and settings. The goals link on the dashboard also opens it. Opening it clears the unread dot. The agent page does not contain the digest.
+1. **A bottom glass tab bar is the main navigation:** today, calendar, agent, money. The current tab is highlighted. The app always opens on today. Settings opens from a long press on the Today title (spec 21).
+2. **Quick add:** a round button next to the tab bar opens the add item sheet for today (or the selected calendar day).
+3. **Digest** is its own screen, reached by asking the agent for "daily full". The goals link on the dashboard also opens it. Opening it clears the unread dot. The agent page does not contain the digest.
 4. **Settings** opens a settings screen with three items: preferences, connectors, and agent activity. Preferences holds the daily full time, the deadline cap, and agent approvals. Connectors (including bank accounts) sit directly under settings. Back moves up one level.
 5. **Bottom sheets** for task, event, transaction, and connector details and for approvals.
 6. **Message bar** fixed at the bottom of the agent page only: a text field, a microphone (disabled until voice exists), and send.
@@ -61,8 +61,8 @@ Pure black and white, dark only, with no accent colors (status is shown with wor
 * AC10.4 Snoozing a task from the app removes it from the ranking until the snooze time.
 * AC10.5 The token is stored in the Keychain (inspect the code path) and does not appear in logs.
 * AC10.6 Backend tests cover `/ingest/reminders`, snooze, and done endpoints, including 401 without a token.
-* AC10.7 The Calendar and Agent switch, the drawer, the message bar, and the sheets match the prototype in behavior, and the app is dark only.
-* AC10.8 An edge swipe opens the drawer and a swipe back or a tap on the scrim closes it.
+* AC10.7 The Calendar and Agent switch, the message bar, and the sheets match the prototype in behavior, and the light mode toggle flips the app.
+* AC10.8 Quick add opens the add item sheet.
 * AC10.9 The Agent side shows a dot while an approval is pending and clears it after I decide.
 * AC10.12 In ask mode with the vault context on, a question about my notes calls `POST /ask` and shows the answer with its source notes inline. With the vault context off, the app says so and does not search notes.
 * AC10.18 Changing the context sheet changes what the backend is allowed to read for that chat, and the chip label updates.
@@ -74,13 +74,13 @@ Pure black and white, dark only, with no accent colors (status is shown with wor
 * AC10.15 The mode switch on the Agent page changes the page, the message bar placeholder, and the context chip, and a new mode can be added without redesigning the page.
 * AC10.16 The Connectors screen lists each connector with status and shows its allowed and blocked actions.
 * AC10.17 The digest screen shows the sections in the order of `/daily full`, with the identity lines and the deadline list numbered separately. The open everything action works for allowed links, falling back to one tap per item if the system blocks bulk opening.
-* AC10.25 The drawer lists dashboard, calendar, agent, money, digest, and settings in that order, the app opens on the dashboard, and the current screen is highlighted. The top bar has only the menu button.
+* AC10.25 The tab bar switches between today, calendar, agent and money, the current tab is highlighted, and the app opens on today.
 * AC10.28 The dashboard shows only the weekday title, today's goal (writable), the top three goals (numbered, with a short line each), and the top three deadlines (numbered, with day and time), and each list links to its full screen. It shows no transactions and no alert rows.
 * AC10.31 Adding a task or event in the app shows it on the chosen day in the calendar and updates that day's dot. A task added with a near deadline can appear in the dashboard's top three deadlines. Deleting it removes it everywhere.
 * AC10.32 Items added in the app are stored only in my database (source `manual`). No request is made to Google Calendar, Reminders, or the vault when adding or deleting them.
 * AC10.30 Today's goal can be written, saved, edited, and cleared. It is stored per day in my own database (never sent to an outside service), survives closing the app, and starts empty on a new day.
 * AC10.26 Settings leads to preferences, connectors, and agent activity, connectors is not nested under preferences, and back moves up exactly one level at a time.
-* AC10.27 Choosing digest in the drawer opens the digest screen, highlights digest in the drawer, and clears the unread dot. Asking for "daily full" in the agent opens the same screen.
+* AC10.27 Asking for "daily full" in the agent opens the digest screen and clears the unread dot.
 * AC10.24 The Money screen lists transactions grouped by day with the bank on each, a bank filter, and a read only detail sheet, and shows demo data until a bank is connected.
 * AC10.22 If a source failed when the digest was built, the digest shows a quiet note naming it and does not claim to be complete.
 * AC10.29 Plain lists (settings, preferences, connectors, activity, steps, sources) show no bullet dots. Only the calendar agenda uses dots, filled for tasks and a ring for events. Goals and deadlines on the dashboard use plain numbers.

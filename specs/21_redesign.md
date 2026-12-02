@@ -1,4 +1,4 @@
-# Spec 21: tab bar redesign and light mode (proposed)
+# Spec 21: tab bar redesign and light mode (approved 2026-12-02)
 
 Ports the approved HTML redesign (Daily Agent previews, 2026-12-02) into the app. It changes rules in spec 10, so those changes are proposed below as a diff, not applied to spec 10 yet.
 
@@ -33,5 +33,5 @@ Ports the approved HTML redesign (Daily Agent previews, 2026-12-02) into the app
 ## Not done
 * Not yet run on a phone: no Xcode on this Mac, only the mac typecheck.
 
-## Open questions
-* Approve the spec 10 diff above.
+## Status
+* The spec 10 diff above was approved by John on 2026-12-02 and applied to spec 10.
