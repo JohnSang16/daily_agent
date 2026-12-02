@@ -503,3 +503,17 @@ func chatGroup(_ d: Date, now: Date, calendar: Calendar = .current) -> String {
     default: return "older"
     }
 }
+
+/// Check in streak after checking in today: one more if the last one was yesterday, else back to 1.
+func nextStreak(last: String?, today: String, yesterday: String, count: Int) -> Int {
+    if last == today { return count }
+    return last == yesterday ? count + 1 : 1
+}
+
+/// The streak to show: it only counts while the last check in was today or yesterday.
+func liveStreak(last: String?, today: String, yesterday: String, count: Int) -> Int {
+    last == today || last == yesterday ? count : 0
+}
+
+/// 0 under 3 days, 1 at 3, 2 at 7, 3 at 14, 4 at 30.
+func streakTier(_ days: Int) -> Int { [3, 7, 14, 30].filter { days >= $0 }.count }

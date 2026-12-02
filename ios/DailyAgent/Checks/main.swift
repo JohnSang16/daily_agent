@@ -221,6 +221,10 @@ check(noteFolder("career/school/physics-test2-100.md") == "school" && noteFolder
 let day = Date(timeIntervalSince1970: 1_795_000_000), cal = Calendar(identifier: .gregorian)
 check(chatGroup(day, now: day, calendar: cal) == "today" && chatGroup(day, now: day + 86_400, calendar: cal) == "yesterday"
       && chatGroup(day, now: day + 5 * 86_400, calendar: cal) == "previous 7 days" && chatGroup(day, now: day + 90 * 86_400, calendar: cal) == "older", "chat day groups")
+check(nextStreak(last: "d2", today: "d3", yesterday: "d2", count: 4) == 5 && nextStreak(last: "d3", today: "d3", yesterday: "d2", count: 5) == 5
+      && nextStreak(last: "d1", today: "d3", yesterday: "d2", count: 9) == 1 && nextStreak(last: nil, today: "d3", yesterday: "d2", count: 0) == 1, "streak counts days in a row")
+check(liveStreak(last: "d1", today: "d3", yesterday: "d2", count: 9) == 0 && liveStreak(last: "d2", today: "d3", yesterday: "d2", count: 9) == 9, "missed day shows no streak")
+check(streakTier(2) == 0 && streakTier(3) == 1 && streakTier(7) == 2 && streakTier(14) == 3 && streakTier(30) == 4, "streak tiers")
 
 print(failures == 0 ? "all checks passed" : "\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

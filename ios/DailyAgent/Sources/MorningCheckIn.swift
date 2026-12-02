@@ -397,8 +397,16 @@ struct VisionBoard: View {
 
 /// Whether today's check in already happened, kept on the phone.
 enum CheckinGate {
-    private static var key: String { "checkin.day" }
-    private static var today: String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }
-    static var due: Bool { UserDefaults.standard.string(forKey: key) != today }
-    static func markDone() { UserDefaults.standard.set(today, forKey: key) }
+    private static let key = "checkin.day", countKey = "checkin.streak"
+    private static func day(_ offset: Int) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date())
+    }
+    private static var d: UserDefaults { .standard }
+    static var due: Bool { d.string(forKey: key) != day(0) }
+    static var streak: Int { liveStreak(last: d.string(forKey: key), today: day(0), yesterday: day(-1), count: d.integer(forKey: countKey)) }
+    static func markDone() {
+        d.set(nextStreak(last: d.string(forKey: key), today: day(0), yesterday: day(-1), count: d.integer(forKey: countKey)), forKey: countKey)
+        d.set(day(0), forKey: key)
+    }
 }

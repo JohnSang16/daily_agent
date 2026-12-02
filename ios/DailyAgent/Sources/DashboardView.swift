@@ -6,6 +6,7 @@ struct DashboardView: View {
     @State private var draft = ""
     @State private var picked: RankedTask?
     @State private var eodForced = false
+    @AppStorage("appearance.light") private var light = false
     @FocusState private var goalFocused: Bool
 
     private func f(_ p: String) -> String {
@@ -16,49 +17,27 @@ struct DashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                WhyCard().reveal(0)
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        BigTitle(text: f("EEEE"))
-                        Text(f("MMMM d").lowercased()).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
-                    }
-                    Spacer()
-                    Button { withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true } } label: {
-                        Image(systemName: "sunrise").font(.system(size: 16)).foregroundStyle(CheckinGate.due ? Theme.title : Theme.accent)
-                            .frame(width: 40, height: 40).glass(Circle())
-                    }
-                    .buttonStyle(PressStyle()).accessibilityLabel("morning check in")
-                }
-                if let g = state.moneyGoals?.stretch {
-                    Button { state.openMoneyGoals() } label: { StretchCard(goal: g, link: true) }
-                        .buttonStyle(PressStyle()).accessibilityHint("opens money goals").reveal(1)
-                }
+                header.reveal(0)
                 if checkinDue(Date(), answered: state.checkin?.today.didTop != nil), state.checkin != nil {
                     CheckinCard(topTitle: state.today?.ranked.first?.title).reveal(1)
                 }
                 yesterdayLine.reveal(1)
-                if let d = state.digest {
-                    if let m = d.mantra { line("mantra", m).reveal(1) }
-                    if let v = d.vision { line("vision", v).reveal(2) }
-                }
-                // right under the vision: what is most likely to get in the way, and the plan for it
-                if state.checkin != nil { ObstaclePlan().reveal(2) }
-                if let d = state.digest {
-                    if let w = d.why { line("why, \(w.date)", w.text).reveal(3) }
-                    if let id = d.identity, !id.isEmpty { identity(id).reveal(4) }
-                }
+                deadlines.reveal(2)
                 if let t = state.today {
                     Text(t.explanation.text).font(.system(size: 14.5)).foregroundStyle(Theme.body).lineSpacing(3)
-                        .contentTransition(.opacity).reveal(5)
+                        .contentTransition(.opacity).reveal(3)
                 }
-                goalSection.reveal(6)
-                plan(state.digest?.plan).reveal(7)
-                deadlines.reveal(8)
-                RepsSection().reveal(9)
-                schedule.reveal(10)
-                MailboxSection().reveal(11)
-                eodSection.reveal(12)
-                footer.reveal(13)
+                plan(state.digest?.plan).reveal(4)
+                goalSection.reveal(5)
+                RepsSection().reveal(6)
+                if let g = state.moneyGoals?.stretch {
+                    Button { state.openMoneyGoals() } label: { StretchCard(goal: g, link: true) }
+                        .buttonStyle(PressStyle()).accessibilityHint("opens money goals").reveal(7)
+                }
+                schedule.reveal(8)
+                MailboxSection().reveal(9)
+                eodSection.reveal(10)
+                footer.reveal(11)
             }
             .page()
             .animation(Theme.spring, value: state.today)
@@ -85,23 +64,31 @@ struct DashboardView: View {
         }
     }
 
-    private func line(_ label: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionLabel(label)
-            Text(text).font(.system(size: 15)).foregroundStyle(Theme.body).lineSpacing(3)
+    /// The day, the check in streak under it, and the morning check in, light mode and settings on the right.
+    private var header: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                BigTitle(text: f("EEEE"))
+                StreakChip(days: CheckinGate.streak)
+            }
+            Spacer()
+            HStack(spacing: 8) {
+                round(CheckinGate.due ? "sunrise" : "sunrise.fill", CheckinGate.due ? Theme.title : Theme.accent, "morning check in") {
+                    withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true }
+                }
+                round(light ? "moon" : "sun.max", Theme.title, light ? "dark mode" : "light mode") { light.toggle() }
+                round("gearshape", Theme.title, "settings") { state.jumpTo = .settings }
+            }
         }
     }
 
-    private func identity(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("identity, say it out loud, repeat each twice")
-            if let s = state.checkin?.sayDo, !sayDoLine(s).isEmpty {
-                Text(sayDoLine(s)).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.secondary)
-            }
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                Text(l).font(.system(size: 15)).foregroundStyle(Theme.title)
-            }
+    private func round(_ icon: String, _ tint: Color, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 15)).foregroundStyle(tint)
+                .contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 40).glass(Circle())
+                .frame(minWidth: 44, minHeight: 44)
         }
+        .buttonStyle(PressStyle()).accessibilityLabel(label)
     }
 
     @ViewBuilder
@@ -290,20 +277,6 @@ struct TaskSheet: View {
 }
 
 
-/// The reason underneath everything else on the dashboard. Static, not pulled from the vault:
-/// it doesn't change day to day the way the goal or the plan does.
-struct WhyCard: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("the why")
-            Text(theWhy)
-                .font(.system(size: 15.5)).foregroundStyle(Theme.title).lineSpacing(4)
-        }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-}
-
 /// The #1 task: heavier than the rest, with when to do it and the plan for what gets in the way.
 struct FocusCard: View {
     let task: RankedTask
@@ -316,7 +289,7 @@ struct FocusCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     FirstTag()
-                    if task.atRisk { Text("at risk").font(.system(size: 11)).foregroundStyle(Theme.title) }
+                    if task.atRisk { Text("at risk").font(.system(size: 12)).foregroundStyle(Theme.accent) }
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
                 }
@@ -648,46 +621,28 @@ struct OutcomeSheet: View {
     }
 }
 
-/// Right after the vision: name what is most likely to get in the way, then decide now what you'll do.
-/// Picturing only the win lowers effort. Pairing it with the obstacle raises it.
-struct ObstaclePlan: View {
-    @EnvironmentObject var state: AppState
-    @State private var obstacle = ""
-    @State private var ifThen = ""
-    @State private var loaded = false
-    @FocusState private var focus: Int?
+
+/// Check in streak, warmer the longer it runs so a long one is worth protecting.
+struct StreakChip: View {
+    let days: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionLabel("what's most likely to stop you today?")
-            box("scrolling, a late night, ...", $obstacle, tag: 0)
-            sectionLabel("if that happens, I'll")
-            box("put the phone in the other room", $ifThen, tag: 1)
+        let tier = streakTier(days)
+        HStack(spacing: 5) {
+            if tier >= 2 { Image(systemName: "flame.fill").font(.system(size: 11)) }
+            Text(days == 0 ? "check in to start a streak" : "\(days) day streak" + (tier == 4 ? ", best yet" : ""))
+                .font(.system(size: 13, weight: tier >= 3 ? .medium : .regular)).monospacedDigit()
         }
-        .onAppear(perform: fill)
-        .onDisappear(perform: save)
-        .onChange(of: state.checkin) { _, _ in fill() }
-        .onChange(of: focus) { old, _ in if old != nil { save() } }  // saves when you leave a field
-    }
-
-    private func fill() {
-        guard !loaded, let t = state.checkin?.today else { return }
-        obstacle = t.obstacle ?? ""; ifThen = t.ifThen ?? ""; loaded = true
-    }
-
-    private func save() {
-        let t = state.checkin?.today
-        var body: [String: Any] = [:]
-        if obstacle != (t?.obstacle ?? "") { body["obstacle"] = String(obstacle.prefix(200)) }
-        if ifThen != (t?.ifThen ?? "") { body["if_then"] = String(ifThen.prefix(200)) }
-        guard !body.isEmpty else { return }
-        Task { await state.saveCheckin(body) }
-    }
-
-    private func box(_ prompt: String, _ text: Binding<String>, tag: Int) -> some View {
-        TextField(prompt, text: text, axis: .vertical).font(.system(size: 15)).foregroundStyle(Theme.title)
-            .lineLimit(1...3).focused($focus, equals: tag).submitLabel(.done).onSubmit { focus = nil }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .foregroundStyle(tier >= 3 ? Color.white : tier >= 1 ? Theme.accent : Theme.secondary)
+        .padding(.horizontal, tier >= 2 ? 10 : 0).padding(.vertical, tier >= 2 ? 4 : 0)
+        .background {
+            switch tier {
+            case 4: Capsule().fill(LinearGradient(colors: [Theme.accent, Color(red: 0.86, green: 0.18, blue: 0.1)], startPoint: .leading, endPoint: .trailing))
+            case 3: Capsule().fill(Theme.accent)
+            case 2: Capsule().fill(Theme.accent.opacity(0.16))
+            default: EmptyView()
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
