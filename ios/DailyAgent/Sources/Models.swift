@@ -378,3 +378,10 @@ struct HomeworkSession: Codable, Equatable, Identifiable {
     var usage: SessionUsage
     var isActive: Bool { status != "ended" }
 }
+
+/// GET /google/connect (spec 22).
+struct GoogleConnectInfo: Codable, Equatable {
+    var configured: Bool
+    var clientId: String?
+    var scopes: [String]?
+}
