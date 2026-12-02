@@ -21,7 +21,7 @@ struct DailyAgentApp: App {
                         splash = false
                         if CheckinGate.due { withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true } }
                     }
-                    .zIndex(3)
+                    .environment(\.colorScheme, .dark).zIndex(3)
                 }
             }
         }

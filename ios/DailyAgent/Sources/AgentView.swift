@@ -149,7 +149,7 @@ struct AgentView: View {
                         .padding(.horizontal, 18).frame(height: 32)
                         .background {
                             if mode == m {
-                                Capsule().fill(Color.white.opacity(0.13))
+                                Capsule().fill(Theme.ink.opacity(0.13))
                                     .matchedGeometryEffect(id: "agent-mode", in: pick)
                             }
                         }
@@ -157,7 +157,7 @@ struct AgentView: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.07)))
+        .background(Capsule().fill(Theme.ink.opacity(0.07)))
         .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
         .sensoryFeedback(.selection, trigger: mode)
         .frame(maxWidth: .infinity)
@@ -247,9 +247,9 @@ struct AgentView: View {
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(dictation.listening ? "stop dictation" : "dictate")
                     Button { send(draft) } label: {
-                        Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.black)
+                        Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.paper)
                             .frame(width: 36, height: 36)
-                            .background(Circle().fill(LinearGradient(colors: [.white, Color(white: 0.82)], startPoint: .top, endPoint: .bottom)))
+                            .background(Circle().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.82)], startPoint: .top, endPoint: .bottom)))
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(PressStyle()).disabled(!canSend).opacity(canSend ? 1 : 0.4)
@@ -258,9 +258,9 @@ struct AgentView: View {
                 }
             }
             .padding(.leading, 12).padding(.trailing, 4).padding(.top, 10).padding(.bottom, 2)
-            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(white: 0.11)))
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.gray(0.11)))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(
-                LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
+                LinearGradient(colors: [Theme.ink.opacity(0.22), Theme.ink.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
             .padding(.horizontal, 12)
             if let note = dictation.note {
                 Text(note).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).padding(.horizontal, 24)
@@ -466,7 +466,7 @@ struct TurnView: View {
                 if i > 0 { Rectangle().fill(Theme.line).frame(height: 0.5) }
                 HStack(alignment: .top, spacing: 10) {
                     Text("\(i + 1)").font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.secondary)
-                        .frame(width: 18, height: 18).background(Circle().fill(Color.white.opacity(0.1)))
+                        .frame(width: 18, height: 18).background(Circle().fill(Theme.ink.opacity(0.1)))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(Text(noteName(s.path)).foregroundStyle(Theme.title))  \(Text(noteFolder(s.path)).foregroundStyle(Theme.tertiary))")
                             .font(.system(size: 13.5))
@@ -477,7 +477,7 @@ struct TurnView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.ink.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line, lineWidth: 0.5))
     }
 
@@ -536,7 +536,7 @@ struct Shimmer: ViewModifier {
             content
                 .overlay {
                     GeometryReader { g in
-                        LinearGradient(colors: [.clear, .white, .clear], startPoint: .leading, endPoint: .trailing)
+                        LinearGradient(colors: [.clear, Theme.ink, .clear], startPoint: .leading, endPoint: .trailing)
                             .frame(width: g.size.width * 0.6)
                             .offset(x: x * g.size.width)
                     }
@@ -573,7 +573,7 @@ struct ChatsPanel: View {
                 TextField("search chats", text: $query).font(.system(size: 15)).foregroundStyle(Theme.title)
             }
             .padding(.horizontal, 12).frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.07)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.ink.opacity(0.07)))
             Button(action: new) {
                 Label("new chat", systemImage: "square.and.pencil").font(.system(size: 15)).foregroundStyle(Theme.title)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
@@ -611,7 +611,7 @@ struct ChatsPanel: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(c.id == current ? 0.1 : 0)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.ink.opacity(c.id == current ? 0.1 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -628,7 +628,7 @@ struct WorkingDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var on = false
     var body: some View {
-        Circle().fill(Color.white).frame(width: 8, height: 8)
+        Circle().fill(Theme.ink).frame(width: 8, height: 8)
             .opacity(on ? 1 : 0.3).scaleEffect(on || reduceMotion ? 1 : 0.7)
             .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: on)
             .onAppear { on = true }

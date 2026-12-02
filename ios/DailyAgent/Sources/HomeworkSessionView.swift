@@ -40,7 +40,7 @@ struct HomeworkSessionView: View {
             if session.isActive { messageBar }
         }
         .background(Backdrop())
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
         .sensoryFeedback(.warning, trigger: session.approval?.id)
         .task(id: session.id) { await poll() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { reloadToken += 1 } }

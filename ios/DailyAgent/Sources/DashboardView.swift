@@ -438,12 +438,12 @@ struct RepRow: View {
             Button { Task { await state.logInput(goal, count: (goal.today ?? 0) + 1) } } label: {
                 Image(systemName: (goal.today ?? 0) >= goal.target ? "checkmark" : "plus")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle((goal.today ?? 0) >= goal.target ? Color.black : Theme.title)
+                    .foregroundStyle((goal.today ?? 0) >= goal.target ? Theme.paper : Theme.title)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44)
                     .background {
                         if (goal.today ?? 0) >= goal.target {
-                            Circle().fill(LinearGradient(colors: [.white, Color(white: 0.82)], startPoint: .top, endPoint: .bottom))
+                            Circle().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.82)], startPoint: .top, endPoint: .bottom))
                         } else {
                             Circle().fill(Color.clear).glass(Circle())
                         }
@@ -471,8 +471,8 @@ struct WeekDots: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(Array(counts.enumerated()), id: \.offset) { i, n in
-                Circle().fill(n >= target ? Color.white : Color.clear)
-                    .overlay(Circle().stroke(n >= target ? Color.white : Theme.tertiary, lineWidth: 1))
+                Circle().fill(n >= target ? Theme.ink : Color.clear)
+                    .overlay(Circle().stroke(n >= target ? Theme.ink : Theme.tertiary, lineWidth: 1))
                     .frame(width: i == counts.count - 1 ? 7 : 5, height: i == counts.count - 1 ? 7 : 5)
             }
         }

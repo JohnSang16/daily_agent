@@ -69,13 +69,13 @@ struct CalendarView: View {
                     VStack(spacing: 6) {
                         Text(text(d, "EEE").lowercased().prefix(2)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                         Text(text(d, "d")).font(.system(size: 16, weight: selected == d ? .medium : .regular))
-                            .foregroundStyle(selected == d ? Color.black : Theme.title)
+                            .foregroundStyle(selected == d ? Theme.paper : Theme.title)
                             .frame(width: 34, height: 34)
                             .background {
                                 // one white disc that glides between the days
                                 if selected == d {
-                                    Circle().fill(LinearGradient(colors: [.white, Color(white: 0.82)], startPoint: .top, endPoint: .bottom))
-                                        .shadow(color: .white.opacity(0.15), radius: 8)
+                                    Circle().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.82)], startPoint: .top, endPoint: .bottom))
+                                        .shadow(color: Theme.ink.opacity(0.15), radius: 8)
                                         .matchedGeometryEffect(id: "selected-day", in: pick)
                                 }
                             }
@@ -105,7 +105,7 @@ struct CalendarView: View {
     private func row(_ it: AgendaItem) -> some View {
         let content = HStack(alignment: .top, spacing: 14) {
             // a filled dot is a task, a ring is an event
-            Circle().fill(it.isTask ? Color.white : Color.clear)
+            Circle().fill(it.isTask ? Theme.ink : Color.clear)
                 .overlay(Circle().stroke(Theme.title, lineWidth: 1.2))
                 .frame(width: 9, height: 9).padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {

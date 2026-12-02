@@ -47,7 +47,7 @@ struct MorningCheckIn: View {
             }
             .padding(.horizontal, 28).padding(.vertical, 12)
         }
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
         .sensoryFeedback(.selection, trigger: at)
         .sensoryFeedback(.success, trigger: picks)
     }
