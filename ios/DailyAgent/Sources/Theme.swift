@@ -328,8 +328,26 @@ func cardHead(_ label: String, _ right: String = "") -> some View {
 /// The 38 point rounded tile a list row starts with: a brand mark when we have one, else the category symbol.
 struct Tile: View {
     var merchant: String = ""
+    var logo: String? = nil
     var symbol: String
     var body: some View {
+        Group {
+            if let l = logo, l.hasPrefix("https://"), let u = URL(string: l) {
+                // Plaid's merchant logo, the drawn icon while it loads or if it fails
+                AsyncImage(url: u) { img in
+                    img.resizable().scaledToFill()
+                } placeholder: { fallback }
+                .frame(width: 38, height: 38).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            } else {
+                fallback
+            }
+        }
+        .frame(width: 38, height: 38)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.card2))
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var fallback: some View {
         Group {
             if let b = brandMark(merchant) {
                 Image(b).resizable().scaledToFit().frame(width: 21, height: 21)
@@ -341,8 +359,6 @@ struct Tile: View {
             }
         }
         .frame(width: 38, height: 38)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.card2))
-        .accessibilityHidden(true)
     }
 }
 
