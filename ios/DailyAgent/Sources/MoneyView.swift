@@ -65,7 +65,7 @@ struct MoneyOverviewView: View {
 
     private func hero(_ split: (now: [Int], before: [Int]), axis: [String]) -> some View {
         let spent = split.now.last ?? 0, before = split.before.last, days = state.spendDays
-        let span = days == 7 ? "7 days" : "30 days"
+        let span = days == 7 ? "7 days" : days == 90 ? "3 months" : "30 days"
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 sectionLabel(days == 0 ? "spent, all time" : "spent, last \(span)")
@@ -696,14 +696,14 @@ struct ArcGauge: View {
 struct RangePicker: View {
     @Binding var days: Int
     @Namespace private var knob
-    private let options: [(Int, String)] = [(7, "7d"), (30, "30d"), (0, "all")]
+    private let options: [(Int, String)] = [(7, "7d"), (30, "30d"), (90, "3m"), (0, "all")]
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { d, label in
                 Button { days = d } label: {
                     Text(label).font(.geist(size: 12.5, weight: .medium)).monospacedDigit()
                         .foregroundStyle(days == d ? Theme.title : Theme.tertiary)
-                        .frame(minWidth: 40, minHeight: 28)
+                        .frame(minWidth: 36, minHeight: 28)
                         .background { if days == d { Capsule().fill(Theme.card).matchedGeometryEffect(id: "k", in: knob) } }
                         .contentShape(Capsule())
                 }

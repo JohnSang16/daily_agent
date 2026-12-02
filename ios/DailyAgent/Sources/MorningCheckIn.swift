@@ -24,8 +24,7 @@ struct MorningCheckIn: View {
         if !(state.digest?.identity ?? []).isEmpty { s.append(.identity) }
         s.append(.vision)  // the dream life board: photos live on the phone, so it never waits on the digest
         s += [.obstacle, .plan]
-        if state.digest?.mantra != nil { s.append(.mantra) }
-        return s + [.wall]
+        return s + [.wall]  // the mantra and the wall break share the last page
     }
 
     var body: some View {
@@ -131,15 +130,16 @@ struct MorningCheckIn: View {
                 FadeWords(text: Self.plans[obstacle], big: true, perWord: 0.11, slow: true, delay: 0.5)
                 primary(obstacle == 2 ? "i got this" : "deal")
             }
-        case .mantra:
+        case .mantra, .wall:
             let slipped = state.checkin?.yesterday.didTop == false
+            let mantra = state.digest?.mantra ?? ""
             FadeWords(text: (slipped ? "yesterday slipped, so today counts double. never miss twice. " : "") + "last thing:", perWord: 0.06)
-            FadeWords(text: state.digest?.mantra ?? "", big: true, perWord: 0.11, slow: true, delay: 0.5)
-            primary("next")
-        case .wall:
-            FadeWords(text: "before you start:", perWord: 0.06)
-            FadeWords(text: "stare at a wall for 10 minutes. no phone, no music. let your mind get quiet, then go deep.",
-                      big: true, perWord: 0.11, slow: true, delay: 0.5)
+            if !mantra.isEmpty { FadeWords(text: mantra, big: true, perWord: 0.11, slow: true, delay: 0.5) }
+            // a line break, then the break that comes before deep work
+            FadeWords(text: "before deep work, stare at a wall for 10 minutes. no phone, no music. let your mind get quiet, then go deep.",
+                      big: true, perWord: 0.11, slow: true,
+                      delay: mantra.isEmpty ? 0.5 : 0.9 + Double(mantra.split(separator: " ").count) * 0.11)
+                .padding(.top, mantra.isEmpty ? 0 : 18)
             primary("start the day")
         }
     }
@@ -328,7 +328,8 @@ struct VisionBoard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(150), spacing: 10), GridItem(.fixed(150), spacing: 10)], spacing: 10) {
+                // one row until there are enough photos to fill two, so an empty board leaves no hole
+                LazyHGrid(rows: Array(repeating: GridItem(.fixed(150), spacing: 10), count: images.count < 4 ? 1 : 2), spacing: 10) {
                     ForEach(images.indices, id: \.self) { i in
                         Image(uiImage: images[i]).resizable().scaledToFill().frame(width: 112, height: 150)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -358,7 +359,10 @@ struct VisionBoard: View {
                 }
             }
             if images.isEmpty {
-                ForEach(lines, id: \.self) { l in Text(l).font(.geist(size: 28, weight: .light)).tracking(-0.4).foregroundStyle(Theme.title) }
+                ForEach(lines, id: \.self) { l in
+                    Text(l).font(.geist(size: 26, weight: .light)).tracking(-0.4).foregroundStyle(Theme.title)
+                        .fixedSize(horizontal: false, vertical: true)  // wrap, never cut off
+                }
             } else {
                 Text("swipe through it · \(images.count) pictures").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
             }
