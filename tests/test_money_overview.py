@@ -5,8 +5,9 @@ from tests.test_banks import FakePlaid, H, build, connect, sync
 CC = "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"
 
 
-def t(id, acct, amount, d, cat, detail=None, name="Shop"):
+def t(id, acct, amount, d, cat, detail=None, name="Shop", logo=None):
     return {
+        "logo_url": logo,
         "transaction_id": id,
         "account_id": acct,
         "amount": amount,
@@ -295,7 +296,9 @@ def recurring_app(tmp_path):
         "added": [
             t("r1", "a2", 15.49, "2026-09-03", "ENTERTAINMENT", name="Netflix"),
             t("r2", "a2", 15.49, "2026-10-03", "ENTERTAINMENT", name="Netflix"),
-            t("r3", "a2", 15.49, "2026-11-03", "ENTERTAINMENT", name="Netflix"),
+            t("r3", "a2", 15.49, "2026-11-03", "ENTERTAINMENT", name="Netflix", logo=LOGO),
+            t("r13", "a2", 30.00, "2026-09-05", "PERSONAL_CARE", name="Gym"),
+            t("r14", "a2", 30.00, "2026-10-05", "PERSONAL_CARE", name="Gym"),
             t("r4", "a1", 640.00, "2026-10-01", "RENT_AND_UTILITIES", name="Rent"),
             t("r5", "a1", 650.00, "2026-11-01", "RENT_AND_UTILITIES", name="Rent"),
             t("r6", "a1", 40.00, "2026-10-10", "FOOD_AND_DRINK", name="Publix"),
@@ -317,12 +320,15 @@ def recurring_app(tmp_path):
     return c
 
 
+LOGO = "https://plaid-merchant-logos.plaid.com/netflix.png"
+
+
 def test_recurring_finds_repeat_charges_at_a_steady_amount(tmp_path):
     c = recurring_app(tmp_path)
     j = c.get("/money/recurring", headers=H).json()
     by = {i["merchant"]: i for i in j["items"]}
     # publix swings too much, best buy happened once, transfers and paychecks are not bills
-    assert set(by) == {"Netflix", "Rent"}
+    assert set(by) == {"Netflix", "Rent", "Gym"}
     assert by["Netflix"] == {
         "merchant": "Netflix",
         "amount_cents": 1549,
@@ -330,11 +336,15 @@ def test_recurring_finds_repeat_charges_at_a_steady_amount(tmp_path):
         "last_date": "2026-11-03",
         "next_date": "2026-12-03",
         "paid_this_month": True,
+        "logo_url": LOGO,
     }
     assert by["Rent"]["amount_cents"] == 65000  # the latest amount
     assert by["Rent"]["next_date"] == "2026-12-01"
-    assert j["monthly_cents"] == 1549 + 65000
-    assert [i["merchant"] for i in j["items"]] == ["Rent", "Netflix"]  # soonest next first
+    assert by["Rent"]["logo_url"] is None
+    # last charged oct 5, nov 5 already passed: the next one shown is dec 5, never a past date
+    assert by["Gym"]["next_date"] == "2026-12-05"
+    assert j["monthly_cents"] == 1549 + 65000 + 3000
+    assert [i["merchant"] for i in j["items"]] == ["Rent", "Netflix", "Gym"]  # soonest next first
 
 
 def test_recurring_is_empty_without_history(tmp_path):

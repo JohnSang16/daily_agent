@@ -205,6 +205,7 @@ class Transaction(Base):
     category: Mapped[str | None] = mapped_column(String, nullable=True)
     category_detail: Mapped[str | None] = mapped_column(String, nullable=True)
     pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    logo_url: Mapped[str | None] = mapped_column(Text, nullable=True)  # Plaid's merchant logo
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 

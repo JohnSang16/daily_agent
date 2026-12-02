@@ -246,6 +246,7 @@ def transactions(
                 "bank": it.institution_name,
                 "category": t.category,
                 "pending": t.pending,
+                "logo_url": t.logo_url,
             }
             for t, a, it in rows
         ]
