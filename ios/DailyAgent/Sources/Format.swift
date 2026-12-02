@@ -609,3 +609,64 @@ func goalPace(current: Int, target: Int, start: Date?, due: Date?, now: Date = D
     let e = min(max(now.timeIntervalSince(start) / due.timeIntervalSince(start), 0), 1)
     return (e, max(Int((Double(target) * e).rounded()) - current, 0))
 }
+
+// MARK: quick add ("add anything")
+
+struct QuickAdd: Equatable {
+    var kind: String  // task or event
+    var title: String
+    var date: Date?   // nil: no day or time found
+    var hasTime: Bool
+}
+
+/// "physics hw 9 due thu 11:59" -> task "physics hw 9", thursday 11:59 pm. Reads today, tomorrow,
+/// a weekday, "dec 9" or "12/9", and a time where a bare "11:59" or "3" means pm.
+func parseQuickAdd(_ raw: String, now: Date = Date(), tz: TimeZone = .current) -> QuickAdd {
+    let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    let lower = text.lowercased()
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = tz
+    let today = cal.startOfDay(for: now)
+    let kind = lower.range(of: #"\b(class|lecture|meeting|sync|call)\b"#, options: .regularExpression) != nil ? "event" : "task"
+    func find(_ p: String) -> String? { lower.range(of: p, options: .regularExpression).map { String(lower[$0]) } }
+    var day: Date?
+    let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    if find(#"\b(today|tonight)\b"#) != nil { day = today }
+    else if find(#"\b(tomorrow|tmrw)\b"#) != nil { day = cal.date(byAdding: .day, value: 1, to: today) }
+    else if let w = find(#"\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b"#) {
+        let want = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].firstIndex(of: String(w.prefix(3)))! + 1
+        let ahead = (want - cal.component(.weekday, from: today) + 7) % 7
+        day = cal.date(byAdding: .day, value: ahead, to: today)
+    } else if let m = find(#"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b"#),
+              let mo = months.firstIndex(of: String(m.prefix(3))), let d = Int(m.split(separator: " ").last ?? "") {
+        day = upcoming(month: mo + 1, day: d, from: today, cal: cal)
+    } else if let m = find(#"\b\d{1,2}/\d{1,2}\b"#) {
+        let p = m.split(separator: "/").compactMap { Int($0) }
+        day = upcoming(month: p[0], day: p[1], from: today, cal: cal)
+    }
+    var hour: Int?, minute = 0
+    if let t = find(#"\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b\d{1,2}:\d{2}\b"#)?.replacingOccurrences(of: " ", with: "") {
+        let n = t.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        if var h = n.first, h <= 23 {
+            minute = n.count > 1 ? n[1] : 0
+            if t.hasSuffix("pm"), h < 12 { h += 12 } else if t.hasSuffix("am"), h == 12 { h = 0 }
+            else if !t.hasSuffix("am"), !t.hasSuffix("pm"), h <= 7 || (h == 11 && minute == 59) { h += 12 }
+            hour = h
+        }
+    }
+    if day == nil, hour != nil { day = today }
+    var date = day
+    if let d = day, let h = hour { date = cal.date(bySettingHour: h, minute: minute, second: 0, of: d) }
+    // the title is what's before "due", or before the first date word
+    let cut = lower.range(of: #"\s+(due|today|tonight|tomorrow|tmrw)\b|\s+(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b|\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\s+\d{1,2}(/|:|\s?(am|pm))"#, options: .regularExpression)
+    let title = (cut.map { String(text[..<$0.lowerBound]) } ?? text)
+        .replacingOccurrences(of: #"\s+(on|at|by|next)$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        .trimmingCharacters(in: .whitespaces)
+    return QuickAdd(kind: kind, title: title.isEmpty ? text : title, date: date, hasTime: hour != nil)
+}
+
+/// This year's month/day, or next year's when it already passed.
+private func upcoming(month: Int, day: Int, from today: Date, cal: Calendar) -> Date? {
+    let y = cal.component(.year, from: today)
+    guard let d = cal.date(from: DateComponents(year: y, month: month, day: day)) else { return nil }
+    return d < today ? cal.date(byAdding: .year, value: 1, to: d) : d
+}
