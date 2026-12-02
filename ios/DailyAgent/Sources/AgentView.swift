@@ -50,19 +50,21 @@ struct AgentView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
         VStack(spacing: 0) {
-            HStack {
-                BigTitle(text: "Agent")
-                Spacer()
-                if mode == .ask {
-                    Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { showChats = true } } label: {
-                        Image(systemName: "text.bubble").font(.system(size: 16))
-                            .foregroundStyle(Theme.title).frame(width: 44, height: 44).glass(Circle())
+            VStack(spacing: 8) {
+                ScreenHeader(title: "Agent") {
+                    EmptyView()
+                } trailing: {
+                    if mode == .ask {
+                        RoundButton(icon: "text.bubble", label: "chats") {
+                            withAnimation(reduceMotion ? Theme.ease : Theme.spring) { showChats = true }
+                        }
+                        .transition(.opacity)
                     }
-                    .buttonStyle(PressStyle()).accessibilityLabel("chats").transition(.opacity)
+                    ThemeToggle()
                 }
+                Segmented(options: ["ask", "homework"], selection: Binding(get: { mode == .ask ? 0 : 1 }, set: { mode = $0 == 0 ? .ask : .homework }))
             }
-            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 14)
-            modeSwitch
+            .padding(.horizontal, 16).padding(.top, 4)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
@@ -73,7 +75,7 @@ struct AgentView: View {
                         }
                         if waiting { AgentMark(working: true, status: "thinking").id("working") }
                     }
-                    .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 16)
+                    .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollDismissesKeyboard(.interactively)
@@ -140,33 +142,10 @@ struct AgentView: View {
 
     private func closeChats() { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { showChats = false } }
 
-    private var modeSwitch: some View {
-        HStack(spacing: 0) {
-            ForEach(AgentMode.allCases) { m in
-                Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { mode = m } } label: {
-                    Text(m.rawValue).font(.system(size: 13.5, weight: mode == m ? .medium : .regular))
-                        .foregroundStyle(mode == m ? Theme.title : Theme.secondary)
-                        .padding(.horizontal, 18).frame(height: 32)
-                        .background {
-                            if mode == m {
-                                Capsule().fill(Theme.ink.opacity(0.13))
-                                    .matchedGeometryEffect(id: "agent-mode", in: pick)
-                            }
-                        }
-                }.buttonStyle(PressStyle())
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(Theme.ink.opacity(0.07)))
-        .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
-        .sensoryFeedback(.selection, trigger: mode)
-        .frame(maxWidth: .infinity)
-    }
-
     private var askHome: some View {
         VStack(spacing: 14) {
             Image("Logo").resizable().scaledToFit().frame(width: 56)
-            Text("what's on your mind").font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.title)
+            Text("what's on your mind").font(.geist(size: 21, weight: .medium)).foregroundStyle(Theme.title)
         }
         .frame(maxWidth: .infinity)
         .containerRelativeFrame(.vertical, alignment: .center) { h, _ in h - 80 }
@@ -175,26 +154,28 @@ struct AgentView: View {
 
     @ViewBuilder
     private var homeworkHome: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(course.map { courseLabel($0, max: 40) } ?? "homework").font(.system(size: 28, weight: .light))
-                    .tracking(-0.5).foregroundStyle(Theme.title)
-                Text("connected to your school notes, iCollege and Pearson, always with you watching.")
-                    .font(.system(size: 14)).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(course.map { courseLabel($0, max: 40) } ?? "homework").font(.geist(size: 22, weight: .medium))
+                    .tracking(-0.44).foregroundStyle(Theme.title)
+                Text("the agent opens iCollege or Pearson in its own cloud browser (Kernel). you watch it live, and it stops and asks before anything that could hand work in.")
+                    .font(.geist(size: 13)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 2).padding(.top, 4)
             if let c = selectedCourse {
-                VStack(alignment: .leading, spacing: 14) {
-                    sectionLabel("coming up")
-                    ForEach(c.assignments.prefix(5)) { a in
-                        HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    cardHead("coming up", "from iCollege").frame(minHeight: 40)
+                    ForEach(Array(c.assignments.prefix(5).enumerated()), id: \.element.id) { i, a in
+                        ListRow(first: i == 0, inset: 0) {
                             Button { draft = "what does \(a.title) cover?"; typing = true } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(a.title).font(.system(size: 16)).foregroundStyle(Theme.title).multilineTextAlignment(.leading)
-                                    Text(dueLine(a.dueAt)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(a.title).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                                    Text("due " + shortWhen(a.dueAt)).font(.geist(size: 12))
+                                        .foregroundStyle(soon(a.dueAt) ? Theme.accent : Theme.tertiary)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             }
-                            .buttonStyle(PressStyle())
+                            .buttonStyle(.plain)
                             .accessibilityHint("asks what it covers")
                             Menu {
                                 Button("on iCollege") { work(a, site: "icollege") }
@@ -204,35 +185,37 @@ struct AgentView: View {
                                     if starting == a.id { WorkingDot() }
                                     Text(starting == a.id ? "starting" : "work on it")
                                 }
-                                .font(.system(size: 13.5)).foregroundStyle(Theme.title)
-                                .padding(.horizontal, 14).frame(minHeight: 36).glass(Capsule()).frame(minHeight: 44)
+                                .font(.geist(size: 13, weight: .medium)).foregroundStyle(Theme.title)
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(Capsule().fill(Theme.card)).overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
                             }
                             .disabled(starting != nil)
                         }
                     }
-                    if let n = startNote { Text(n).font(.system(size: 13)).foregroundStyle(Theme.secondary) }
-                    if let s = session, s.isActive {
-                        Button { showing = true } label: {
-                            Label("back to \(s.title)", systemImage: "play.circle").font(.system(size: 14)).foregroundStyle(Theme.title)
-                                .padding(.horizontal, 14).frame(minHeight: 40).glass(Capsule())
-                        }.buttonStyle(PressStyle())
-                    }
+                }
+                .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+                if let n = startNote { Text(n).font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.horizontal, 2) }
+                if let s = session, s.isActive {
+                    Button { showing = true } label: { Chip(text: "back to \(s.title)") }.buttonStyle(PressStyle())
                 }
             } else {
                 Text(state.courses.isEmpty ? "no iCollege assignments synced yet." : "pick a course below.")
-                    .font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                    .font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.horizontal, 2)
             }
         }.reveal()
     }
+
+    /// Due within two days: said in orange.
+    private func soon(_ iso: String) -> Bool { (parseISO(iso)?.timeIntervalSinceNow ?? .infinity) < 2 * 86_400 }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
                 TextField(mode == .ask ? "ask anything" : "ask about this course", text: $draft, axis: .vertical)
-                    .font(.system(size: 16)).foregroundStyle(Theme.title).lineLimit(1...5)
+                    .font(.geist(size: 15)).foregroundStyle(Theme.title).lineLimit(1...5)
                     .focused($typing).submitLabel(.send).onSubmit { send(draft) }
-                    .padding(.horizontal, 6).padding(.top, 4)
-                HStack(spacing: 2) {
+                    .frame(minHeight: 26)
+                HStack(spacing: 6) {
                     scopeChip
                     Spacer(minLength: 8)
                     Button {
@@ -240,30 +223,26 @@ struct AgentView: View {
                         dictation.toggle()
                     } label: {
                         Image(systemName: dictation.listening ? "waveform" : "mic")
-                            .font(.system(size: 17)).foregroundStyle(dictation.listening ? Theme.title : Theme.secondary)
+                            .font(.system(size: 16, weight: .light)).foregroundStyle(dictation.listening ? Theme.accent : Theme.secondary)
                             .symbolEffect(.variableColor.iterative, isActive: dictation.listening)
-                            .frame(width: 40, height: 44)
+                            .frame(width: 36, height: 36).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(dictation.listening ? "stop dictation" : "dictate")
                     Button { send(draft) } label: {
-                        Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.paper)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.82)], startPoint: .top, endPoint: .bottom)))
-                            .frame(width: 44, height: 44)
+                        Text("↑").font(.geist(size: 15)).foregroundStyle(Theme.actInk)
+                            .frame(width: 36, height: 36).background(Circle().fill(Theme.act))
                     }
                     .buttonStyle(PressStyle()).disabled(!canSend).opacity(canSend ? 1 : 0.4)
                     .animation(Theme.ease, value: canSend)
                     .accessibilityLabel("send")
                 }
             }
-            .padding(.leading, 12).padding(.trailing, 4).padding(.top, 10).padding(.bottom, 2)
-            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.gray(0.11)))
-            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(
-                LinearGradient(colors: [Theme.ink.opacity(0.22), Theme.ink.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
-            .padding(.horizontal, 12)
+            .padding(.leading, 16).padding(.trailing, 10).padding(.top, 12).padding(.bottom, 10)
+            .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.horizontal, 16)
             if let note = dictation.note {
-                Text(note).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).padding(.horizontal, 24)
+                Text(note).font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.horizontal, 24)
             }
         }
         .padding(.bottom, 8)
@@ -289,10 +268,9 @@ struct AgentView: View {
                 Text(mode == .ask ? context.label : (course.map { courseLabel($0, max: 22) } ?? "pick a course"))
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
             }
-            .font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 11).frame(height: 28)
-            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
-            .frame(minHeight: 44)
+            .font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
+            .padding(.horizontal, 11).padding(.vertical, 5)
+            .background(Capsule().fill(Theme.card2))
         }
         .sensoryFeedback(.selection, trigger: context)
     }
@@ -380,17 +358,17 @@ struct TurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(turn.question).font(.system(size: 16)).foregroundStyle(Theme.title)
+            Text(turn.question).font(.geist(size: 15)).foregroundStyle(Theme.actInk).lineSpacing(3)
                 .textSelection(.enabled)
-                .padding(.horizontal, 15).padding(.vertical, 10)
+                .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6,
-                                                   topTrailingRadius: 20, style: .continuous).fill(Theme.raised))
-                .frame(maxWidth: 300, alignment: .trailing).frame(maxWidth: .infinity, alignment: .trailing)
+                                                   topTrailingRadius: 20, style: .continuous).fill(Theme.act))
+                .frame(maxWidth: 308, alignment: .trailing).frame(maxWidth: .infinity, alignment: .trailing)  // 86% of the column
             if let r = turn.reply {
                 VStack(alignment: .leading, spacing: 10) {
                     AgentMark()
                     Text(markdown(shownWords.map { streamPrefix(r.answer, words: $0) } ?? r.answer))
-                        .font(.system(size: 16.5)).foregroundStyle(Theme.body).lineSpacing(5)
+                        .font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineSpacing(7)
                         .textSelection(.enabled)
                         .contextMenu { Button { copy(r.answer) } label: { Label("copy", systemImage: "doc.on.doc") } }
                     if shownWords == nil { footer(r).transition(.opacity) }
@@ -399,7 +377,7 @@ struct TurnView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     AgentMark()
                     Text(state.offline ? "offline. can't reach the agent." : (state.problem ?? "that didn't go through. try again."))
-                        .font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                        .font(.geist(size: 14.5)).foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -433,7 +411,7 @@ struct TurnView: View {
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
                             .rotationEffect(.degrees(showSources ? 180 : 0))
                     }
-                    .font(.system(size: 12.5)).foregroundStyle(showSources ? Theme.body : Theme.tertiary).frame(minHeight: 32)
+                    .font(.geist(size: 12.5)).foregroundStyle(showSources ? Theme.body : Theme.tertiary).frame(minHeight: 32)
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel(showSources ? "hide sources" : "show sources")
                 if showSources {
@@ -465,12 +443,12 @@ struct TurnView: View {
             ForEach(Array(sources.enumerated()), id: \.offset) { i, s in
                 if i > 0 { Rectangle().fill(Theme.line).frame(height: 0.5) }
                 HStack(alignment: .top, spacing: 10) {
-                    Text("\(i + 1)").font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.secondary)
+                    Text("\(i + 1)").font(.geist(size: 10.5).monospacedDigit()).foregroundStyle(Theme.secondary)
                         .frame(width: 18, height: 18).background(Circle().fill(Theme.ink.opacity(0.1)))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(Text(noteName(s.path)).foregroundStyle(Theme.title))  \(Text(noteFolder(s.path)).foregroundStyle(Theme.tertiary))")
-                            .font(.system(size: 13.5))
-                        Text(s.excerpt).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(3)
+                            .font(.geist(size: 13.5))
+                        Text(s.excerpt).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(3)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -514,7 +492,7 @@ struct AgentMark: View {
             Image("Logo").resizable().scaledToFit().frame(width: 16)
                 .opacity(working && on ? 0.35 : 1)
                 .scaleEffect(working && on && !reduceMotion ? 0.9 : 1)
-            Text(status).font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
+            Text(status).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
                 .modifier(Shimmer(active: working && !reduceMotion))
         }
         .accessibilityElement(children: .ignore)
@@ -570,7 +548,7 @@ struct ChatsPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundStyle(Theme.tertiary)
-                TextField("search chats", text: $query).font(.system(size: 15)).foregroundStyle(Theme.title)
+                TextField("search chats", text: $query).font(.geist(size: 15)).foregroundStyle(Theme.title)
             }
             .padding(.horizontal, 12).frame(minHeight: 40)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.ink.opacity(0.07)))
@@ -593,10 +571,10 @@ struct ChatsPanel: View {
         VStack(alignment: .leading, spacing: 2) {
             if shown.isEmpty {
                 Text(chats.isEmpty ? "no chats yet." : "nothing matches.")
-                    .font(.system(size: 13.5)).foregroundStyle(Theme.tertiary).padding(10)
+                    .font(.geist(size: 13.5)).foregroundStyle(Theme.tertiary).padding(10)
             }
             ForEach(chatGroupOrder.filter { groups[$0] != nil }, id: \.self) { g in
-                Text(g).font(.system(size: 11, weight: .medium)).tracking(0.8).textCase(.uppercase)
+                Text(g).font(.geist(size: 11, weight: .medium)).tracking(0.8).textCase(.uppercase)
                     .foregroundStyle(Theme.tertiary).padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
                 ForEach(groups[g] ?? []) { c in row(c) }
             }
@@ -606,8 +584,8 @@ struct ChatsPanel: View {
     private func row(_ c: Chat) -> some View {
         Button { open(c) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(c.title).font(.system(size: 15)).foregroundStyle(Theme.title).lineLimit(1)
-                if let p = c.preview { Text(p).font(.system(size: 12.5)).foregroundStyle(Theme.tertiary).lineLimit(1) }
+                Text(c.title).font(.geist(size: 15)).foregroundStyle(Theme.title).lineLimit(1)
+                if let p = c.preview { Text(p).font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary).lineLimit(1) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)

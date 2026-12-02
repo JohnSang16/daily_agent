@@ -26,7 +26,7 @@ struct HomeworkSessionView: View {
                         liveView
                         if let a = session.approval, session.status == "needs_approval" { approvalCard(a) }
                         if let r = session.reason, !r.isEmpty, session.approval == nil {
-                            Text(r).font(.system(size: 14)).foregroundStyle(Theme.body).transition(.opacity)
+                            Text(r).font(.geist(size: 14)).foregroundStyle(Theme.body).transition(.opacity)
                         }
                         controls
                         stepLog.id("bottom")
@@ -51,12 +51,12 @@ struct HomeworkSessionView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(session.title).font(.system(size: 20)).tracking(-0.3).foregroundStyle(Theme.title).lineLimit(2)
+                Text(session.title).font(.geist(size: 20)).tracking(-0.3).foregroundStyle(Theme.title).lineLimit(2)
                 HStack(spacing: 8) {
                     if session.status == "running" || session.status == "starting" { WorkingDot() }
-                    Text(sessionStatusLine(session.status)).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    Text(sessionStatusLine(session.status)).font(.geist(size: 13)).foregroundStyle(Theme.secondary)
                         .contentTransition(.opacity)
-                    Text("· \(session.usage.steps) steps").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                    Text("· \(session.usage.steps) steps").font(.geist(size: 13)).monospacedDigit().foregroundStyle(Theme.tertiary)
                 }
             }
             Spacer()
@@ -76,7 +76,7 @@ struct HomeworkSessionView: View {
                 LiveBrowser(url: url, reloadToken: reloadToken)
             } else {
                 Text(session.isActive ? "connecting to the browser." : "the browser was deleted.")
-                    .font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
+                    .font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
             }
         }
         .frame(maxWidth: .infinity).aspectRatio(1280.0 / 800.0, contentMode: .fit)
@@ -89,9 +89,9 @@ struct HomeworkSessionView: View {
     private func approvalCard(_ a: PendingApproval) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionLabel("needs your approval")
-            Text("\"\(a.label)\"").font(.system(size: 20)).tracking(-0.3).foregroundStyle(Theme.title)
-            Text(session.reason ?? "this could hand in or send something.").font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
-            Text("check the live view first. approving runs this one action once.").font(.system(size: 12.5)).foregroundStyle(Theme.tertiary)
+            Text("\"\(a.label)\"").font(.geist(size: 20)).tracking(-0.3).foregroundStyle(Theme.title)
+            Text(session.reason ?? "this could hand in or send something.").font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
+            Text("check the live view first. approving runs this one action once.").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
             HStack(spacing: 10) {
                 PillButton(label: "approve", primary: true, enabled: !busy, feedback: .success) { decide(a, true) }
                 PillButton(label: "deny", enabled: !busy) { decide(a, false) }
@@ -132,9 +132,9 @@ struct HomeworkSessionView: View {
             if showSteps {
                 ForEach(session.steps) { s in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(clock(s.at)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                        Text(clock(s.at)).font(.geist(size: 11.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
                             .frame(width: 58, alignment: .leading)
-                        Text(s.summary).font(.system(size: 13.5)).foregroundStyle(s.kind == "you" ? Theme.secondary : Theme.body)
+                        Text(s.summary).font(.geist(size: 13.5)).foregroundStyle(s.kind == "you" ? Theme.secondary : Theme.body)
                     }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
@@ -145,7 +145,7 @@ struct HomeworkSessionView: View {
     private var messageBar: some View {
         HStack(spacing: 8) {
             TextField("tell the agent something", text: $note, axis: .vertical)
-                .font(.system(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1...3)
+                .font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1...3)
                 .focused($typing).submitLabel(.send).onSubmit(send)
                 .padding(.leading, 18).padding(.vertical, 11)
             Button(action: send) {

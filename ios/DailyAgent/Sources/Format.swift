@@ -198,7 +198,16 @@ func monthLong(_ key: String) -> String {
 
 /// "FOOD_AND_DRINK" -> "food and drink"
 func categoryLabel(_ c: String) -> String {
-    c == "TOTAL" ? "all spending" : c.replacingOccurrences(of: "_", with: " ").lowercased()
+    switch c {
+    case "TOTAL": return "all spending"
+    case "FOOD_AND_DRINK": return "food & dining"
+    case "GENERAL_MERCHANDISE": return "shopping"
+    case "TRANSPORTATION": return "transport"
+    case "ENTERTAINMENT": return "fun"
+    case "RENT_AND_UTILITIES": return "bills"
+    case "GENERAL_SERVICES": return "services"
+    default: return c.replacingOccurrences(of: "_", with: " ").lowercased()
+    }
 }
 
 /// Top N categories by spend (default 5), any remainder bundled into one "OTHER" bucket.
@@ -328,7 +337,7 @@ enum AskContext: String, CaseIterable, Identifiable {
     /// The short name on the composer's context pill.
     var label: String {
         switch self {
-        case .all: return "everything"
+        case .all: return "all"
         case .notes: return "notes"
         case .tasks: return "deadlines"
         }
@@ -446,13 +455,13 @@ func shortDay(_ iso: String) -> String {
 /// SF Symbol for a Plaid primary category.
 func categoryIcon(_ c: String?) -> String {
     switch c ?? "" {
-    case "FOOD_AND_DRINK": return "fork.knife"
-    case "GENERAL_MERCHANDISE": return "bag"
-    case "TRANSPORTATION": return "car"
-    case "TRAVEL": return "airplane"
-    case "ENTERTAINMENT": return "music.note"
+    case "FOOD_AND_DRINK": return "line.food"  // "line." names are drawn by LineIcon
+    case "GENERAL_MERCHANDISE": return "line.bag"
+    case "TRANSPORTATION": return "line.transport"
+    case "TRAVEL": return "line.plane"
+    case "ENTERTAINMENT": return "line.fun"
     case "RENT_AND_UTILITIES": return "house"
-    case "INCOME": return "arrow.down.left"
+    case "INCOME": return "line.income"
     case "TRANSFER_IN", "TRANSFER_OUT": return "arrow.left.arrow.right"
     case "LOAN_PAYMENTS": return "creditcard"
     case "MEDICAL": return "cross.case"
@@ -527,3 +536,76 @@ func monthlyNeedCents(remaining: Int, daysLeft: Int) -> Int {
 
 /// On track while the saved share keeps up with the share of the time gone.
 func onTrack(fraction: Double, elapsed: Double) -> Bool { fraction + 0.001 >= min(max(elapsed, 0), 1) }
+
+/// The bundled brand mark for a merchant, when there is one (asset catalog names).
+func brandMark(_ merchant: String) -> String? {
+    let m = merchant.lowercased()
+    if m.contains("spotify") { return "brand-spotify" }
+    if m.contains("icloud") { return "brand-icloud" }
+    if m.hasPrefix("shell") { return "brand-shell" }
+    return nil
+}
+
+/// "9:30 am" or "2 pm": the minutes only when they aren't zero.
+func shortClock(_ d: Date, tz: TimeZone = .current) -> String {
+    fmt("h:mm a", tz).string(from: d).lowercased().replacingOccurrences(of: ":00", with: "")
+}
+
+/// "thu 9:30 am", or "today 11:59 pm" on the same day.
+func shortWhen(_ iso: String?, now: Date = Date(), tz: TimeZone = .current) -> String {
+    guard let d = parseISO(iso) else { return "no due date" }
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = tz
+    let day = cal.isDate(d, inSameDayAs: now) ? "today" : fmt("EEE", tz).string(from: d).lowercased()
+    return day + " " + shortClock(d, tz: tz)
+}
+
+/// "2 to 4 pm", or "11 am to 1 pm" when the halves differ.
+func blockSpan(_ b: TimeBlock?, tz: TimeZone = .current) -> String? {
+    guard let b, let s = parseISO(b.start), let e = parseISO(b.end) else { return nil }
+    let start = shortClock(s, tz: tz), end = shortClock(e, tz: tz)
+    return (start.suffix(2) == end.suffix(2) ? String(start.dropLast(3)) : start) + " to " + end
+}
+
+/// "2h", "1h 20", "45m".
+func durationLabel(_ seconds: TimeInterval) -> String {
+    let m = max(Int((seconds / 60).rounded()), 0)
+    if m < 60 { return "\(m)m" }
+    return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)"
+}
+
+/// The seven days of the week holding `now`, Monday first.
+func mondayWeek(_ now: Date, calendar: Calendar = .current) -> [Date] {
+    let start = calendar.startOfDay(for: now)
+    let back = (calendar.component(.weekday, from: start) + 5) % 7  // monday is 0
+    return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0 - back, to: start) }
+}
+
+/// The month holding `now` as Monday first grid cells: nil pads the first week and the last.
+func monthGrid(_ now: Date, calendar: Calendar = .current) -> [Date?] {
+    guard let first = calendar.date(from: calendar.dateComponents([.year, .month], from: now)),
+          let count = calendar.range(of: .day, in: .month, for: first)?.count else { return [] }
+    let lead = (calendar.component(.weekday, from: first) + 5) % 7
+    var cells: [Date?] = Array(repeating: nil, count: lead)
+    cells += (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+    while cells.count % 7 != 0 { cells.append(nil) }
+    return cells
+}
+
+/// yyyy-MM-dd for a date in the given time zone.
+func dayString(_ d: Date, tz: TimeZone = .current) -> String { fmt("yyyy-MM-dd", tz).string(from: d) }
+
+/// A cumulative daily series split into this period and the one before, each starting from zero.
+func periodSplit(_ cumulative: [Int], days: Int) -> (now: [Int], before: [Int]) {
+    let daily = cumulative.indices.map { cumulative[$0] - ($0 > 0 ? cumulative[$0 - 1] : 0) }
+    func run(_ xs: ArraySlice<Int>) -> [Int] { var t = 0; return xs.map { t += $0; return t } }
+    let now = daily.suffix(days), before = daily.dropLast(days).suffix(days)
+    return (run(now), run(before))
+}
+
+/// A savings goal's pace: the share of the time gone, and how far under that pace it sits (0 when on pace).
+func goalPace(current: Int, target: Int, start: Date?, due: Date?, now: Date = Date()) -> (elapsed: Double, underCents: Int)? {
+    guard let start, let due, due > start else { return nil }
+    let e = min(max(now.timeIntervalSince(start) / due.timeIntervalSince(start), 0), 1)
+    return (e, max(Int((Double(target) * e).rounded()) - current, 0))
+}
