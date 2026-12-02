@@ -9,7 +9,20 @@ struct DailyAgentApp: App {
         WindowGroup {
             ZStack {
                 RootView().environmentObject(state)
-                if splash { Splash { splash = false }.zIndex(1) }
+                if state.checkinOpen {
+                    MorningCheckIn {
+                        CheckinGate.markDone()
+                        withAnimation(.easeOut(duration: 0.5)) { state.checkinOpen = false }
+                    }
+                    .environmentObject(state).transition(.opacity).zIndex(2)
+                }
+                if splash {
+                    Splash {
+                        splash = false
+                        if CheckinGate.due { withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true } }
+                    }
+                    .zIndex(3)
+                }
             }
         }
     }
