@@ -5,6 +5,8 @@ struct CalendarView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var selected = dayString(Date())
     @State private var editing: AgendaItem?
+    @State private var sheetTask: RankedTask?
+    @State private var checked: [Int: UUID] = [:]  // ticked, waiting to be marked done
 
     private let hour: CGFloat = 44  // points per hour on the timeline
     private var todayKey: String { dayString(Date()) }
@@ -47,6 +49,7 @@ struct CalendarView: View {
         .onAppear { if let d = state.calendarDay { selected = d } }
         .onChange(of: selected) { _, d in state.calendarDay = d }
         .sheet(item: $editing) { it in EditItemSheet(item: it).environmentObject(state) }
+        .sheet(item: $sheetTask) { t in TaskSheet(task: t).environmentObject(state) }
     }
 
     /// The month as a heatmap: shade is how busy, an outline is something due, today in orange.
@@ -105,17 +108,7 @@ struct CalendarView: View {
             let tasks = rows.filter(\.isTask), allDay = rows.filter { !$0.isTask }
             // what's due: the same ring rows as today's plan, the first one's time in orange
             if !tasks.isEmpty { VStack(spacing: 0) { ForEach(Array(tasks.enumerated()), id: \.element.id) { i, it in
-                tappable(it) {
-                    HStack(spacing: 12) {
-                        Circle().strokeBorder(Theme.tertiary, lineWidth: 1.2).frame(width: 20, height: 20).frame(width: 22)
-                        Text(it.title).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(it.timeText).font(.geist(size: 12)).monospacedDigit().lineLimit(1)
-                            .foregroundStyle(it.isFirst ? Theme.accent : Theme.tertiary)
-                    }
-                    .frame(minHeight: 36)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.hair).frame(height: 0.5) } }
-                }
+                taskRow(it, first: i == 0)
             } } }
             // all day events: the timeline's block style, above the hours
             ForEach(allDay) { it in
@@ -180,6 +173,52 @@ struct CalendarView: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: CGFloat(hours.count) * hour, alignment: .top)
             .overlay(alignment: .leading) { Rectangle().fill(Theme.hair).frame(width: 0.5) }
+        }
+    }
+
+    /// Like Reminders: tap fills the ring, and after a beat it's marked done and slides away.
+    /// Tap again before then to take it back. Hold to edit.
+    private func taskRow(_ it: AgendaItem, first: Bool) -> some View {
+        let on = checked[it.backendId] != nil
+        return HStack(spacing: 12) {
+            ZStack {
+                Circle().strokeBorder(on ? Theme.act : Theme.tertiary, lineWidth: 1.2)
+                    .background(Circle().fill(on ? Theme.act : .clear))
+                if on { Text("✓").font(.geist(size: 11)).foregroundStyle(Theme.actInk) }
+            }
+            .frame(width: 20, height: 20).frame(width: 22)
+            Text(it.title).font(.geist(size: 15.5)).lineLimit(1)
+                .foregroundStyle(on ? Theme.tertiary : Theme.title)
+                .strikethrough(on, color: Theme.tertiary)
+            Spacer(minLength: 8)
+            Text(it.timeText).font(.geist(size: 12)).monospacedDigit().lineLimit(1)
+                .foregroundStyle(it.isFirst && !on ? Theme.accent : Theme.tertiary)
+        }
+        .frame(minHeight: 36)
+        .overlay(alignment: .top) { if !first { Rectangle().fill(Theme.hair).frame(height: 0.5) } }
+        .contentShape(Rectangle())
+        .onTapGesture { toggle(it.backendId) }
+        .onLongPressGesture {
+            if it.source == "manual" { editing = it } else { sheetTask = state.weekTasks.first { $0.id == it.backendId } }
+        }
+        .sensoryFeedback(.selection, trigger: on)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(on ? "done" : "not done")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "edit") {
+            if it.source == "manual" { editing = it } else { sheetTask = state.weekTasks.first { $0.id == it.backendId } }
+        }
+    }
+
+    private func toggle(_ id: Int) {
+        if checked[id] != nil { withAnimation(Theme.spring) { _ = checked.removeValue(forKey: id) }; return }
+        let tick = UUID()
+        withAnimation(Theme.spring) { checked[id] = tick }
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            guard checked[id] == tick else { return }  // taken back, or ticked again later
+            checked[id] = nil
+            await state.done(id)  // drops the row with a spring
         }
     }
 

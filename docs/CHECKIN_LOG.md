@@ -189,3 +189,7 @@ Next step: on the host, `alembic upgrade head` and restart the agent.
 ## 2026-12-02: migrate on start (spec 24)
 What: the agent runs `alembic upgrade head` on its own database when it starts (`AUTO_MIGRATE`, default on), so a deploy is pull and restart. It builds the alembic config in code with no ini file, so the app's logging is untouched.
 Tests: 393 passed (AC24.1 to AC24.3 failed first), ruff clean on touched files.
+
+## 2026-12-02: phone feedback, round 3
+What: a full rep ring now undoes on tap, the hero card's options pill is just the three dots, and the calendar's due list works like Reminders: tap fills the ring, after 2.5 seconds it's marked done and slides away, tap again before then to take it back, hold to edit (manual items open the edit sheet, the rest open done and snooze).
+Tests: iOS typecheck passed. No backend change.
