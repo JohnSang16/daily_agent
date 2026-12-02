@@ -89,6 +89,10 @@ def _apply(db: Session, acct_ids: dict[str, int], res: dict, now: datetime) -> i
         pfc = t.get("personal_finance_category") or {}
         row.category, row.category_detail = pfc.get("primary"), pfc.get("detailed")
         row.pending, row.updated_at = bool(t.get("pending")), now
+        logo = t.get("logo_url") or next(
+            (c.get("logo_url") for c in t.get("counterparties") or [] if c.get("logo_url")), None
+        )
+        row.logo_url = logo if logo and logo.startswith("https://") else None
         db.flush()
         changed += 1
     for r in res.get("removed", []):

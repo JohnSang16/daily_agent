@@ -68,7 +68,9 @@ def month_totals(db: Session, months: list[str]) -> tuple[dict, dict]:
     return out, {k: v for k, v in cats.items() if v > 0}
 
 
-def daily_cumulative_spend(db: Session, today: date, start: date | None = None) -> list[tuple[date, int]]:
+def daily_cumulative_spend(
+    db: Session, today: date, start: date | None = None
+) -> list[tuple[date, int]]:
     """One point per day from `start` (day 1 of the current month if omitted) through today: a
     running total of spend cents, same filtering rules as month_totals (is_internal, refunds
     reduce spend). A day with nothing to add carries the prior day's total forward, so the series
@@ -113,7 +115,12 @@ def category_spend(db: Session, today: date, start: date) -> dict[str, int]:
     separately. For the app's category donut to follow the trend chart's range picker instead of
     always reading the current calendar month."""
     rows = db.execute(
-        select(Transaction.direction, Transaction.amount_cents, Transaction.category, Transaction.category_detail)
+        select(
+            Transaction.direction,
+            Transaction.amount_cents,
+            Transaction.category,
+            Transaction.category_detail,
+        )
         .join(BankAccount, BankAccount.id == Transaction.account_id)
         .where(
             BankAccount.enabled.is_(True),
@@ -148,6 +155,7 @@ def recurring(db: Session, today: date, lookback_days: int = 100) -> list[dict]:
             Transaction.amount_cents,
             Transaction.category,
             Transaction.category_detail,
+            Transaction.logo_url,
         )
         .join(BankAccount, BankAccount.id == Transaction.account_id)
         .where(
@@ -173,14 +181,18 @@ def recurring(db: Session, today: date, lookback_days: int = 100) -> list[dict]:
         if any(abs(a - mid) > mid * 0.2 for a in amounts):
             continue
         last = charges[-1]
+        nxt = _next_month(last.posted_date)
+        while nxt < today:  # a missed month still shows the next one ahead, never a past date
+            nxt = _next_month(nxt)
         out.append(
             {
                 "merchant": last.merchant,
                 "amount_cents": last.amount_cents,
                 "category": last.category,
                 "last_date": last.posted_date.isoformat(),
-                "next_date": _next_month(last.posted_date).isoformat(),
+                "next_date": nxt.isoformat(),
                 "paid_this_month": month_key(last.posted_date) == month_key(today),
+                "logo_url": next((r.logo_url for r in reversed(charges) if r.logo_url), None),
             }
         )
     return sorted(out, key=lambda i: (i["next_date"], i["merchant"]))

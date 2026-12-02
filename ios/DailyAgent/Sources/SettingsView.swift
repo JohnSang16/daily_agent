@@ -41,6 +41,22 @@ struct SettingsView: View {
                     Text("stored in the keychain on this phone only.").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
                 }
                 VStack(alignment: .leading, spacing: 10) {
+                    sectionLabel("sync")
+                    if state.syncLines.isEmpty {
+                        Text("every source is up to date.").font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
+                    }
+                    ForEach(state.syncLines, id: \.self) { l in
+                        Text(l).font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
+                    }
+                    PillButton(label: state.syncStatus == "syncing." ? "syncing" : "sync now",
+                               enabled: state.syncStatus != "syncing.") { Task { await state.syncAll() } }
+                    if !state.syncStatus.isEmpty {
+                        Text(state.syncStatus).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
+                    }
+                    Text("runs every source on the agent now: calendar, gmail, iCollege, notes, banks.")
+                        .font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
+                }
+                VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("reminders")
                     Text("sends the title, due date and done state of your open reminders to the agent. nothing is changed in reminders.")
                         .font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)

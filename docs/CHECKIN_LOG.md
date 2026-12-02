@@ -166,3 +166,8 @@ Next step: run on the phone, check the tab bar over the agent composer and the g
 What: Today, Calendar, Agent and Money ported one to one from the HTML preview, checked side by side with an offscreen render in dark and light. Geist bundled, brand marks for Spotify, iCloud and Shell. Removed: today's goal, explanation, deadlines 2 and 3, schedule, the banks tab (now "manage" in activity), the money range toggle, the spend calendar, the season switch. The app now loads every day of the month for the calendar heatmap.
 Tests: iOS typecheck passed, Checks/main.swift all passed (new checks for every new Format helper). No backend change.
 Next step: run on the phone, brand logos and scrolling only show there.
+
+## 2026-12-02: phone feedback fixes
+What: add anything sheet (one line, read as you type into kind, title, day, time, like the preview). Sync status moved from the Today footer into settings with a "sync now" button (POST /sync/all), Today keeps one "N sync issues" line that opens settings. iCollege: a due and an availability end at the same moment are one task (the Quiz 3 duplicates). Money: Plaid's merchant logo is stored (migration 0013, which also resets bank cursors so old rows get logos on the next sync) and shown on the tiles; a bill's next date never shows in the past.
+Tests: 382 passed (logo, next date and iCollege dedupe failed first), ruff clean on touched files, iOS typecheck and Checks/main.swift passed (new quick add checks).
+Next step: on the host Mac, `uv run alembic upgrade head` and restart. Google calendar and gmail both failing points at the google token: rerun `scripts/google_auth.py`.

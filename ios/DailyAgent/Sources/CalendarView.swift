@@ -179,80 +179,93 @@ struct CalendarView: View {
     }
 }
 
+/// "add anything": one line, read as you type into kind, title, day and time (like the preview).
 struct AddItemSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     let day: String
-    @State private var kind = "task"
-    @State private var title = ""
-    @State private var when = Date()
-    @State private var end = Date().addingTimeInterval(3600)
-    @State private var withTime = false
+    @State private var text = ""
     @State private var failed = false
     @State private var saving = false
-    @FocusState private var titleFocused: Bool
+    @FocusState private var focused: Bool
 
-    private var canSave: Bool { !saving && !title.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var parsed: QuickAdd { parseQuickAdd(text) }
+    private var canSave: Bool { !saving && !text.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            sheetTitle(kind == "task" ? "New task" : "New event").contentTransition(.opacity)
-            Picker("", selection: $kind.animation(Theme.spring)) {
-                Text("task").tag("task"); Text("event").tag("event")
-            }.pickerStyle(.segmented)
-            TextField("title", text: $title).font(.geist(size: 16)).foregroundStyle(Theme.title)
-                .focused($titleFocused).submitLabel(.done)
-                .padding(.horizontal, 18).frame(minHeight: 48).glass(Capsule())
-            if kind == "task" {
-                Toggle("set a time", isOn: $withTime.animation(Theme.spring)).tint(Theme.toggle).foregroundStyle(Theme.body)
-                DatePicker("due", selection: $when, displayedComponents: withTime ? [.date, .hourAndMinute] : [.date])
-                    .foregroundStyle(Theme.body)
-            } else {
-                DatePicker("starts", selection: $when).foregroundStyle(Theme.body)
-                DatePicker("ends", selection: $end).foregroundStyle(Theme.body)
+        VStack(alignment: .leading, spacing: 14) {
+            sheetTitle("add anything")
+            TextField("physics hw 9 due thu 11:59", text: $text)
+                .font(.geist(size: 16)).foregroundStyle(Theme.title)
+                .focused($focused).submitLabel(.done).onSubmit { Task { await save() } }
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card2))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(focused ? Theme.title : .clear, lineWidth: 1.5))
+            HStack(spacing: 8) {
+                if text.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text("the agent reads it as you type")
+                        .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+                } else {
+                    ForEach(tags, id: \.self) { t in
+                        Text(t).font(.geist(size: 12.5)).foregroundStyle(Theme.title).lineLimit(1)
+                            .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(Theme.card2))
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
             }
-            Text("saved in the agent only. it is never written to google calendar or reminders.")
-                .font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
-            if failed { Text("could not save. check the connection.").font(.geist(size: 12.5)).foregroundStyle(Theme.secondary) }
-            PillButton(label: saving ? "saving" : "save", primary: true, enabled: canSave, feedback: .success) { Task { await save() } }
-            Spacer()
+            .frame(minHeight: 30).animation(Theme.spring, value: tags)
+            if failed { Text("could not save. check the connection.").font(.geist(size: 12)).foregroundStyle(Theme.accent) }
+            PillButton(label: saving ? "saving" : "save", primary: true, enabled: canSave, wide: true, feedback: .success) {
+                Task { await save() }
+            }
+            .padding(.top, 6)
         }
-        .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
-        .sheetChrome([.large])
-        .onAppear {
-            if let d = parseDay(day) { when = d; end = d.addingTimeInterval(3600) }
-            titleFocused = true
-        }
-        .onChange(of: when) { old, new in
-            // moving the start drags the end along so the event keeps its length
-            if kind == "event" { end = new.addingTimeInterval(max(end.timeIntervalSince(old), 60)) }
-        }
+        .padding(.horizontal, 22).padding(.top, 26).padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .presentationDetents([.height(280)]).presentationCornerRadius(34).presentationDragIndicator(.visible)
+        .presentationBackground(Theme.card)
+        .onAppear { focused = true }
     }
 
-    private func parseDay(_ s: String) -> Date? {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        guard let d = f.date(from: s) else { return nil }
-        return Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: d)
+    /// kind, title, day, time: what the agent understood so far.
+    private var tags: [String] {
+        let q = parsed
+        var out = [q.kind, q.title]
+        if let d = q.date {
+            let cal = Calendar.current
+            out.append(cal.isDateInToday(d) ? "today" : cal.isDateInTomorrow(d) ? "tomorrow"
+                       : text(d, cal.dateComponents([.day], from: Date(), to: d).day ?? 0 < 7 ? "EEE" : "MMM d"))
+            if q.hasTime { out.append(shortClock(d)) }
+        }
+        return out
+    }
+
+    private func text(_ d: Date, _ f: String) -> String {
+        let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX"); df.dateFormat = f
+        return df.string(from: d).lowercased()
     }
 
     private func save() async {
-        let name = title.trimmingCharacters(in: .whitespaces)
         guard canSave else { return }
+        let q = parsed
         saving = true; failed = false
         defer { saving = false }
-        var body: [String: Any] = ["kind": kind, "title": name]
-        if kind == "task" {
-            if withTime {
-                body["due"] = isoString(when)
-            } else {
-                let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-                body["due"] = f.string(from: when)
-            }
+        let base = q.date ?? parseDayString(day) ?? Date()
+        var body: [String: Any] = ["kind": q.kind, "title": q.title]
+        if q.kind == "task" {
+            body["due"] = q.hasTime ? isoString(base) : text(base, "yyyy-MM-dd")
         } else {
-            body["start"] = isoString(when)
-            body["end"] = isoString(max(end, when.addingTimeInterval(60)))
+            let start = q.hasTime ? base : (Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: base) ?? base)
+            body["start"] = isoString(start)
+            body["end"] = isoString(start.addingTimeInterval(3600))
         }
         if await state.addItem(body) { dismiss() } else { failed = true }
+    }
+
+    private func parseDayString(_ s: String) -> Date? {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.date(from: s)
     }
 }
 

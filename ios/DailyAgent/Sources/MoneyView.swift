@@ -107,7 +107,7 @@ struct MoneyOverviewView: View {
             ForEach(Array(next.enumerated()), id: \.element.id) { i, b in
                 let n = daysLeft(b.nextDate)
                 ListRow(first: i == 0) {
-                    Tile(merchant: b.merchant, symbol: categoryIcon(b.category))
+                    Tile(merchant: b.merchant, logo: b.logoUrl, symbol: categoryIcon(b.category))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(b.merchant.lowercased()).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
                         Text(n <= 3 ? (n == 0 ? "today" : "in \(n) day\(n == 1 ? "" : "s")") : shortDue(b.nextDate))
@@ -415,7 +415,7 @@ struct ActivityView: View {
                         sectionLabel(g.heading).frame(minHeight: 36)
                         ForEach(Array(g.items.enumerated()), id: \.element.id) { j, t in
                             ListRow(first: j == 0) {
-                                Tile(merchant: t.merchant, symbol: categoryIcon(t.category))
+                                Tile(merchant: t.merchant, logo: t.logoUrl, symbol: categoryIcon(t.category))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(t.merchant.lowercased()).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
                                     Text(subline(t)).font(.geist(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)

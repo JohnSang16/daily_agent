@@ -74,6 +74,19 @@ def test_AC6_3_availability_ends(s):
     assert "(closes)" in t.title
 
 
+def test_due_and_availability_at_the_same_time_is_one_task(s):
+    sync(
+        s,
+        feed(
+            ev("Quiz 3 - Due", "20261203T045900Z"),
+            ev("Quiz 3 - Availability Ends", "20261203T045900Z"),
+            ev("Lab 4 - Availability Ends", "20261210T045900Z"),
+        ),
+    )
+    assert [x.title.split(" (")[0] for x in tasks(s)] == ["Lab 4", "Quiz 3"]
+    assert "(closes)" not in next(x for x in tasks(s) if x.title.startswith("Quiz 3")).title
+
+
 def test_AC6_4_folded_lines(s):
     folded = (
         "BEGIN:VEVENT\r\nSUMMARY:A very long homework na\r\n me here - Due\r\n"

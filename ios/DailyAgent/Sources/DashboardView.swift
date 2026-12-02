@@ -103,13 +103,17 @@ struct DashboardView: View {
         .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 8, trailing: 16))
     }
 
+    /// Only the updated time. Sync problems live in settings, one tap away.
     private var footer: some View {
         VStack(alignment: .center, spacing: 4) {
-            if let t = state.today {
-                ForEach(t.warnings) { w in Text(warningLine(w)) }
+            if !state.syncLines.isEmpty {
+                Button { state.jumpTo = .settings } label: {
+                    Text("\(state.syncLines.count) sync \(state.syncLines.count == 1 ? "issue" : "issues"), open settings")
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
             }
             if let p = state.problem, state.today != nil { Text(p) }
-            ForEach(Array((state.digest?.notes ?? []).enumerated()), id: \.offset) { _, n in Text(n) }
             if let at = state.lastUpdated {
                 Text((state.offline ? "offline. last updated " : "updated ") + timeText(at))
             }

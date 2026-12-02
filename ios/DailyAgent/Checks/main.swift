@@ -248,5 +248,20 @@ let pace = goalPace(current: 100_000, target: 730_000, start: jan1, due: dec31, 
 check(abs(pace.elapsed - 0.5) < 0.01 && abs(pace.underCents - 265_000) < 2_500, "goal pace")
 check(goalPace(current: 900_000, target: 730_000, start: jan1, due: dec31, now: jul2)!.underCents == 0 && goalPace(current: 0, target: 1, start: nil, due: dec31) == nil, "goal pace ahead or unknown")
 
+// quick add: wednesday dec 2 2026, 10 am new york
+let qtz = TimeZone(identifier: "America/New_York")!
+var qcal = Calendar(identifier: .gregorian); qcal.timeZone = qtz
+let qnow = qcal.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 10))!
+func qparts(_ d: Date?) -> [Int] { d.map { let c = qcal.dateComponents([.month, .day, .hour, .minute], from: $0); return [c.month!, c.day!, c.hour!, c.minute!] } ?? [] }
+let q1 = parseQuickAdd("physics hw 9 due thu 11:59", now: qnow, tz: qtz)
+check(q1.kind == "task" && q1.title == "physics hw 9" && q1.hasTime && qparts(q1.date) == [12, 3, 23, 59], "quick add task due thu 11:59 pm")
+let q2 = parseQuickAdd("meeting with liz tomorrow at 3pm", now: qnow, tz: qtz)
+check(q2.kind == "event" && q2.title == "meeting with liz" && qparts(q2.date) == [12, 3, 15, 0], "quick add event tomorrow 3pm, got \(q2.title) \(qparts(q2.date))")
+let q3 = parseQuickAdd("buy groceries", now: qnow, tz: qtz)
+check(q3.kind == "task" && q3.title == "buy groceries" && q3.date == nil && !q3.hasTime, "quick add with no date")
+let q4 = parseQuickAdd("essay due dec 9", now: qnow, tz: qtz)
+check(parseQuickAdd("work on essay tomorrow", now: qnow, tz: qtz).title == "work on essay", "quick add keeps words like on")
+check(q4.title == "essay" && !q4.hasTime && qparts(q4.date).prefix(2) == [12, 9], "quick add day only")
+
 print(failures == 0 ? "all checks passed" : "\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

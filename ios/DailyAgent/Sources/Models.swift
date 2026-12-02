@@ -74,13 +74,15 @@ struct Txn: Codable, Equatable, Identifiable {
     var bank: String
     var category: String?
     var pending: Bool
+    var logoUrl: String?
 
-    enum CodingKeys: String, CodingKey { case id, date, merchant, amount, direction, bank, category, pending }
+    enum CodingKeys: String, CodingKey { case id, date, merchant, amount, direction, bank, category, pending, logoUrl }
 
     init(id: String, date: String, merchant: String, amount: String, direction: String, bank: String,
-         category: String?, pending: Bool) {
+         category: String?, pending: Bool, logoUrl: String? = nil) {
         self.id = id; self.date = date; self.merchant = merchant; self.amount = amount
         self.direction = direction; self.bank = bank; self.category = category; self.pending = pending
+        self.logoUrl = logoUrl
     }
 
     init(from d: Decoder) throws {
@@ -94,6 +96,7 @@ struct Txn: Codable, Equatable, Identifiable {
         bank = try c.decode(String.self, forKey: .bank)
         category = try c.decodeIfPresent(String.self, forKey: .category)
         pending = try c.decode(Bool.self, forKey: .pending)
+        logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl)
     }
 }
 
@@ -218,6 +221,7 @@ struct RecurringItem: Codable, Equatable, Identifiable {
     var lastDate: String
     var nextDate: String
     var paidThisMonth: Bool
+    var logoUrl: String? = nil
     var id: String { merchant }
 }
 
