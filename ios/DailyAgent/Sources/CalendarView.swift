@@ -27,17 +27,14 @@ struct CalendarView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                VStack(alignment: .leading, spacing: 4) {
-                    BigTitle(text: text(selected, "EEEE"))
-                    HStack {
-                        Text(text(selected, "MMMM d").lowercased()).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                HStack {
+                        BigTitle(text: text(selected, "MMMM"))
                         Spacer()
                         Button { adding = true } label: {
                             Label("add", systemImage: "plus").font(.system(size: 14)).foregroundStyle(Theme.title)
                                 .padding(.horizontal, 14).frame(minHeight: 36).glass(Capsule())
                                 .frame(minHeight: 44)
                         }.buttonStyle(PressStyle())
-                    }
                 }
                 weekStrip
                 let a = agenda(selected)
