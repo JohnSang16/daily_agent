@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     stale_overdue_days: int = 14  # overdue longer than this is hidden from /today, 0 shows all
     google_client_secrets_path: str = "./secrets/client_secret.json"
     google_token_path: str = "./secrets/google_token.json"
+    google_ios_client_id: str = ""  # spec 22: lets the phone reconnect google
     icollege_feed_url_path: str = "~/.config/icollege-feed-url"
     # same search as /daily full's OA sweep (spec 15)
     gmail_oa_query: str = (
