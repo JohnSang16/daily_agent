@@ -37,7 +37,7 @@ struct MorningCheckIn: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 9) {
                         Image("Logo").resizable().scaledToFit().frame(width: 30)
-                        Text("js ai").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                        Text("js ai").font(.geist(size: 13)).foregroundStyle(Theme.secondary)
                     }
                     page(steps[min(at, steps.count - 1)])
                 }
@@ -67,7 +67,7 @@ struct MorningCheckIn: View {
             }
             navButton("chevron.right", "next", enabled: true) { go(at + 1) }
             Spacer()
-            Button("skip for now", action: done).font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
+            Button("skip for now", action: done).font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
                 .frame(minHeight: 44).buttonStyle(PressStyle())
         }
     }
@@ -215,7 +215,7 @@ struct FadeWords: View {
         words.indices.reduce(Text("")) { t, i in
             t + Text(words[i] + " ").foregroundStyle(i < shown ? (big ? Theme.title : Theme.secondary) : Color.clear)
         }
-        .font(.system(size: big ? 25 : 17, weight: big ? .light : .regular))
+        .font(.geist(size: big ? 25 : 17, weight: big ? .light : .regular))
         .tracking(big ? -0.4 : 0).lineSpacing(big ? 5 : 3)
         .fixedSize(horizontal: false, vertical: true)
         .animation(.easeOut(duration: slow ? 0.9 : 0.4), value: shown)
@@ -254,9 +254,9 @@ struct OptionCard: View {
                     .background(RoundedRectangle(cornerRadius: compact ? 12 : 15, style: .continuous)
                         .fill(picked ? Color.black.opacity(0.08) : Theme.raised))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(option.title).font(.system(size: compact ? 15 : 17, weight: .medium))
+                    Text(option.title).font(.geist(size: compact ? 15 : 17, weight: .medium))
                     if !option.sub.isEmpty {
-                        Text(option.sub).font(.system(size: 13)).foregroundStyle(picked ? Color.black.opacity(0.6) : Theme.tertiary)
+                        Text(option.sub).font(.geist(size: 13)).foregroundStyle(picked ? Color.black.opacity(0.6) : Theme.tertiary)
                     }
                 }
                 .foregroundStyle(picked ? Color.black : Theme.title)
@@ -297,8 +297,8 @@ struct Breath: View {
             }
             .frame(width: 116, height: 290).clipShape(Capsule())
             .scaleEffect(fill > 0.5 ? 1.04 : 1)
-            Text(phases[phase].0).font(.system(size: 23, weight: .light)).foregroundStyle(Theme.title).contentTransition(.opacity)
-            Text("\(left)").font(.system(size: 14).monospacedDigit()).foregroundStyle(Theme.tertiary).contentTransition(.numericText(countsDown: true))
+            Text(phases[phase].0).font(.geist(size: 23, weight: .light)).foregroundStyle(Theme.title).contentTransition(.opacity)
+            Text("\(left)").font(.geist(size: 14).monospacedDigit()).foregroundStyle(Theme.tertiary).contentTransition(.numericText(countsDown: true))
         }
         .frame(maxWidth: .infinity).padding(.top, 10)
         .sensoryFeedback(.impact(weight: .light), trigger: phase)
@@ -339,7 +339,7 @@ struct VisionBoard: View {
                     PhotosPicker(selection: $picks, maxSelectionCount: 30, matching: .images) {
                         VStack(spacing: 6) {
                             Image(systemName: "plus").font(.system(size: 20, weight: .light))
-                            Text(images.isEmpty ? "add your board" : "add").font(.system(size: 12.5))
+                            Text(images.isEmpty ? "add your board" : "add").font(.geist(size: 12.5))
                         }
                         .foregroundStyle(Theme.secondary).frame(width: 112, height: 150)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
@@ -358,9 +358,9 @@ struct VisionBoard: View {
                 }
             }
             if images.isEmpty {
-                ForEach(lines, id: \.self) { l in Text(l).font(.system(size: 28, weight: .light)).tracking(-0.4).foregroundStyle(Theme.title) }
+                ForEach(lines, id: \.self) { l in Text(l).font(.geist(size: 28, weight: .light)).tracking(-0.4).foregroundStyle(Theme.title) }
             } else {
-                Text("swipe through it · \(images.count) pictures").font(.system(size: 12.5)).foregroundStyle(Theme.tertiary)
+                Text("swipe through it · \(images.count) pictures").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
             }
         }
     }

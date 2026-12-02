@@ -2,42 +2,48 @@ import SwiftUI
 
 struct DashboardView: View {
     @EnvironmentObject var state: AppState
-    @State private var editingGoal = false
-    @State private var draft = ""
     @State private var picked: RankedTask?
     @State private var eodForced = false
-    @AppStorage("appearance.light") private var light = false
-    @FocusState private var goalFocused: Bool
+    @State private var outcomes = false
 
-    private func f(_ p: String) -> String {
-        let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = p
+    private var title: String {
+        let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = "EEEE"
         return d.string(from: Date())
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
-                header.reveal(0)
+            VStack(alignment: .leading, spacing: 8) {
+                ScreenHeader(title: title) {
+                    StreakChip(days: CheckinGate.streak)
+                } trailing: {
+                    RoundButton(icon: "sunrise", tint: CheckinGate.due ? Theme.title : Theme.accent,
+                                edge: CheckinGate.due ? Theme.hair : Theme.accent.opacity(0.45), label: "morning check in") {
+                        withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true }
+                    }
+                    ThemeToggle()
+                    RoundButton(icon: "gearshape", label: "settings") { state.jumpTo = .settings }
+                }
+                .reveal(0)
+                WeekStrip().padding(.top, 4).reveal(1)
                 if checkinDue(Date(), answered: state.checkin?.today.didTop != nil), state.checkin != nil {
-                    CheckinCard(topTitle: state.today?.ranked.first?.title).reveal(1)
+                    CheckinCard(topTitle: state.today?.ranked.first?.title).reveal(2)
                 }
-                yesterdayLine.reveal(1)
-                deadlines.reveal(2)
-                if let t = state.today {
-                    Text(t.explanation.text).font(.system(size: 14.5)).foregroundStyle(Theme.body).lineSpacing(3)
-                        .contentTransition(.opacity).reveal(3)
+                if let t = state.today, let first = t.ranked.first {
+                    HeroCard(task: first, block: t.topTask?.id == first.id ? t.topTask?.suggestedBlock : nil,
+                             ifThen: state.checkin?.today.ifThen) { picked = first }.reveal(2)
+                } else {
+                    Text(state.today == nil ? state.waitingText : "nothing due. a good day for deep work.")
+                        .font(.geist(size: 13)).foregroundStyle(Theme.secondary).card().reveal(2)
                 }
-                plan(state.digest?.plan).reveal(4)
-                goalSection.reveal(5)
-                RepsSection().reveal(6)
-                if let g = state.moneyGoals?.stretch {
-                    Button { state.openMoneyGoals() } label: { StretchCard(goal: g, link: true) }
-                        .buttonStyle(PressStyle()).accessibilityHint("opens money goals").reveal(7)
+                plan.reveal(3)
+                HStack(alignment: .top, spacing: 8) {
+                    RepsCard()
+                    NeedleCard { outcomes = true }
                 }
-                schedule.reveal(8)
-                MailboxSection().reveal(9)
-                eodSection.reveal(10)
-                footer.reveal(11)
+                .fixedSize(horizontal: false, vertical: true).reveal(4)
+                eodSection.reveal(5)
+                footer.padding(.top, 8).reveal(6)
             }
             .page()
             .animation(Theme.spring, value: state.today)
@@ -49,6 +55,7 @@ struct DashboardView: View {
         .task { if state.isStale { await state.refresh() } }
         .task { await state.loadMoneyGoals() }
         .sheet(item: $picked) { t in TaskSheet(task: t).environmentObject(state) }
+        .sheet(isPresented: $outcomes) { OutcomesSheet().environmentObject(state) }
     }
 
     /// Pops open by itself from 9 pm until answered. Before that, a quiet manual trigger.
@@ -59,181 +66,57 @@ struct DashboardView: View {
                 EodCard(eod: e)
             } else {
                 Button("log today") { eodForced = true }
-                    .font(.system(size: 13)).foregroundStyle(Theme.secondary).frame(minHeight: 44)
+                    .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
     }
 
-    /// The day, the check in streak under it, and the morning check in, light mode and settings on the right.
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 8) {
-                BigTitle(text: f("EEEE"))
-                StreakChip(days: CheckinGate.streak)
+    /// The plan from the vault: four rows, then "+n more".
+    private var plan: some View {
+        let items = state.digest?.plan?.items ?? []
+        return VStack(alignment: .leading, spacing: 2) {
+            cardHead("today's plan", items.isEmpty ? "" : "\(items.filter(\.done).count) of \(items.count)").padding(.bottom, 2)
+            if items.isEmpty {
+                Text(state.digest?.plan?.logged == false ? "no plan logged, what's the schedule today?" : state.waitingText)
+                    .font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 6)
             }
-            Spacer()
-            HStack(spacing: 8) {
-                round(CheckinGate.due ? "sunrise" : "sunrise.fill", CheckinGate.due ? Theme.title : Theme.accent, "morning check in") {
-                    withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true }
-                }
-                round(light ? "moon" : "sun.max", Theme.title, light ? "dark mode" : "light mode") { light.toggle() }
-                round("gearshape", Theme.title, "settings") { state.jumpTo = .settings }
-            }
-        }
-    }
-
-    private func round(_ icon: String, _ tint: Color, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15)).foregroundStyle(tint)
-                .contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 40).glass(Circle())
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .buttonStyle(PressStyle()).accessibilityLabel(label)
-    }
-
-    @ViewBuilder
-    private func plan(_ p: DigestPlan?) -> some View {
-        if let p {
-            VStack(alignment: .leading, spacing: 8) {
-                sectionLabel("today's plan")
-                if p.logged {
-                    ForEach(Array(p.items.enumerated()), id: \.offset) { _, i in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Image(systemName: i.done ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 13)).foregroundStyle(i.done ? Theme.tertiary : Theme.secondary)
-                            Text(i.text).font(.system(size: 15))
-                                .foregroundStyle(i.done ? Theme.tertiary : Theme.body)
-                                .strikethrough(i.done, color: Theme.tertiary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityValue(i.done ? "done" : "not done")
-                    }
-                } else {
-                    Text("no plan logged, what's the schedule today?").font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
-                }
-            }
-        }
-    }
-
-    private var goalSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("today's goal")
-            if let g = state.goal, !g.isEmpty, !editingGoal {
-                Button { draft = g; editingGoal = true; goalFocused = true } label: {
-                    Text(g).font(.system(size: 26)).tracking(-0.4).foregroundStyle(Theme.title)
-                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(PressStyle()).accessibilityHint("edit the goal")
-                .transition(.opacity)
-            } else {
+            ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { i, item in
                 HStack(spacing: 12) {
-                    TextField("one line", text: $draft).font(.system(size: 18)).foregroundStyle(Theme.title)
-                        .focused($goalFocused).submitLabel(.done).onSubmit(saveGoal)
-                        .onChange(of: draft) { _, v in if v.count > 90 { draft = String(v.prefix(90)) } }
-                    if editingGoal {
-                        Button("cancel") { withAnimation(Theme.spring) { editingGoal = false } }
-                            .font(.system(size: 14)).foregroundStyle(Theme.secondary).frame(minHeight: 44)
+                    ZStack {
+                        Circle().strokeBorder(item.done ? Theme.act : Theme.tertiary, lineWidth: 1.2)
+                            .background(Circle().fill(item.done ? Theme.act : .clear))
+                        if item.done { Text("✓").font(.geist(size: 11)).foregroundStyle(Theme.actInk) }
                     }
-                    PillButton(label: "save", primary: true, enabled: !draft.trimmingCharacters(in: .whitespaces).isEmpty,
-                               action: saveGoal)
+                    .frame(width: 20, height: 20).frame(width: 22)
+                    Text(item.text).font(.geist(size: 15.5)).lineLimit(1)
+                        .foregroundStyle(item.done ? Theme.tertiary : Theme.title)
+                        .strikethrough(item.done, color: Theme.tertiary)
+                    Spacer(minLength: 0)
                 }
-                .transition(.opacity)
+                .frame(minHeight: 36)
+                .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.hair).frame(height: 0.5) } }
+                .accessibilityElement(children: .combine).accessibilityValue(item.done ? "done" : "not done")
+            }
+            if items.count > 4 {
+                Text("+\(items.count - 4) more").font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.leading, 34).padding(.vertical, 2)
             }
         }
-        .animation(Theme.spring, value: editingGoal)
-    }
-
-    private func saveGoal() {
-        let text = draft
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        goalFocused = false
-        editingGoal = false
-        Task { await state.saveGoal(text) }
-    }
-
-    /// #1 is a card with its deep work block and if-then plan, #2 and #3 are quiet rows under it.
-    private var deadlines: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                sectionLabel("deadlines")
-                Spacer()
-                if let n = state.today?.doneToday, n > 0 {
-                    Text("\(n) done today").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.secondary)
-                        .contentTransition(.numericText())
-                }
-            }
-            if let t = state.today, let first = t.ranked.first {
-                FocusCard(task: first, block: t.topTask?.id == first.id ? t.topTask?.suggestedBlock : nil,
-                          ifThen: state.checkin?.today.ifThen) { picked = first }
-                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .move(edge: .leading))))
-                ForEach(Array(t.ranked.dropFirst().prefix(2).enumerated()), id: \.element.id) { i, r in
-                    Button { picked = r } label: {
-                        HStack(alignment: .top, spacing: 14) {
-                            Text("\(i + 2)").font(.system(size: 15)).monospacedDigit().foregroundStyle(Theme.tertiary)
-                                .frame(width: 18, alignment: .leading)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(r.title).font(.system(size: 15)).foregroundStyle(Theme.body).multilineTextAlignment(.leading)
-                                Text(dueLine(r.dueAt)).font(.system(size: 12.5)).foregroundStyle(Theme.tertiary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressStyle())
-                    .padding(.leading, 4)
-                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .move(edge: .leading))))
-                }
-            } else {
-                Text(state.today == nil ? state.waitingText : "nothing due.").font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
-            }
-        }
-    }
-
-    /// Yesterday's #1 slipped: say it once, plainly, and point at today.
-    @ViewBuilder
-    private var yesterdayLine: some View {
-        if let y = state.checkin?.yesterday, y.didTop == false {
-            VStack(alignment: .leading, spacing: 4) {
-                sectionLabel("yesterday")
-                Text("#1 slipped" + ((y.whyNot ?? "").isEmpty ? "." : ": " + (y.whyNot ?? "")))
-                    .font(.system(size: 14.5)).foregroundStyle(Theme.body)
-                Text("never miss twice. today counts.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-            }
-        }
-    }
-
-    private var schedule: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let t = state.today, !t.events.isEmpty {
-                sectionLabel("today's schedule")
-                ForEach(t.events) { e in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(e.allDay ? "all day" : clock(e.start)).font(.system(size: 12.5)).monospacedDigit()
-                            .foregroundStyle(Theme.secondary).frame(width: 64, alignment: .leading)
-                        Text(e.title).font(.system(size: 15)).foregroundStyle(Theme.body)
-                    }
-                }
-            }
-        }
+        .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 8, trailing: 16))
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .center, spacing: 4) {
             if let t = state.today {
-                ForEach(t.warnings) { w in
-                    Text(warningLine(w)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
-                }
+                ForEach(t.warnings) { w in Text(warningLine(w)) }
             }
-            if let p = state.problem, state.today != nil { Text(p).font(.system(size: 12.5)).foregroundStyle(Theme.secondary) }
-            ForEach(Array((state.digest?.notes ?? []).enumerated()), id: \.offset) { _, n in
-                Text(n).font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
-            }
+            if let p = state.problem, state.today != nil { Text(p) }
+            ForEach(Array((state.digest?.notes ?? []).enumerated()), id: \.offset) { _, n in Text(n) }
             if let at = state.lastUpdated {
                 Text((state.offline ? "offline. last updated " : "updated ") + timeText(at))
-                    .font(.system(size: 12.5)).foregroundStyle(Theme.tertiary)
             }
         }
+        .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 
     private func timeText(_ d: Date) -> String {
@@ -241,6 +124,201 @@ struct DashboardView: View {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = Calendar.current.isDateInToday(d) ? "h:mm a" : "MMM d, h:mm a"
         return f.string(from: d).lowercased()
+    }
+}
+
+/// This week, Monday first: each day's ring fills with the share of reps done. Today is raised.
+struct WeekStrip: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.colorScheme) private var scheme
+    private var light: Bool { scheme == .light }
+    private let letters = ["m", "t", "w", "t", "f", "s", "s"]
+
+    var body: some View {
+        let days = mondayWeek(Date()), cal = Calendar.current, today = cal.startOfDay(for: Date())
+        let strip = HStack(spacing: 2) {
+            ForEach(Array(days.enumerated()), id: \.offset) { i, d in
+                let isToday = d == today, future = d > today
+                Button { state.calendarDay = dayKey(d); state.jumpTo = .calendar } label: {
+                    VStack(spacing: 4) {
+                        Text(letters[i]).font(.geist(size: 11.5, weight: .medium)).foregroundStyle(isToday ? Theme.accent : Theme.tertiary)
+                        Ring(size: 30, stroke: 1.6, fraction: future ? 0 : repShare(d), label: String(cal.component(.day, from: d)), labelSize: 11)
+                            .opacity(future ? 0.75 : 1)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 5)
+                    .background {
+                        if isToday {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(light ? Theme.card2 : Theme.card)
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(light ? .clear : Theme.hair, lineWidth: 0.5))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("\(letters[i]) \(cal.component(.day, from: d))")
+            }
+        }
+        if light { strip.card(padding: EdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 6)) } else { strip }
+    }
+
+    /// Share of input goals hit that day, from each goal's last seven days (last entry is today).
+    private func repShare(_ d: Date) -> Double {
+        let inputs = state.goals.filter(\.isInput)
+        let back = Calendar.current.dateComponents([.day], from: d, to: Calendar.current.startOfDay(for: Date())).day ?? 99
+        guard !inputs.isEmpty, back >= 0, back < 7 else { return 0 }
+        let hit = inputs.filter { g in
+            guard let l = g.last7, l.count == 7 else { return false }
+            return l[6 - back] >= g.target
+        }.count
+        return Double(hit) / Double(inputs.count)
+    }
+
+    private func dayKey(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
+    }
+}
+
+/// The #1 task. Start block runs a local timer: the ring counts the block down, then mark done or end.
+struct HeroCard: View {
+    @EnvironmentObject var state: AppState
+    let task: RankedTask
+    let block: TimeBlock?
+    let ifThen: String?
+    let open: () -> Void
+    @State private var started: Date?
+
+    private var length: TimeInterval {
+        guard let b = block, let s = parseISO(b.start), let e = parseISO(b.end) else { return 3600 }
+        return max(e.timeIntervalSince(s), 900)
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            let left = started.map { max(length - ctx.date.timeIntervalSince($0), 0) }
+            VStack(alignment: .leading, spacing: 10) {
+                Button(action: open) {
+                    HStack {
+                        Text(started != nil ? "in block" : task.atRisk ? "first · at risk" : "first")
+                            .font(.geist(size: 13, weight: .medium))
+                            .foregroundStyle(started == nil && task.atRisk ? Theme.accent : Theme.title)
+                        Spacer()
+                        Text("›").font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+                    }
+                }
+                .buttonStyle(.plain).accessibilityLabel("open \(task.title)")
+                Text(task.title).font(.geist(size: 20, weight: .medium)).tracking(-0.4).lineSpacing(2)
+                    .foregroundStyle(Theme.title).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 14) {
+                    Ring(size: 68, stroke: 3.5, fraction: left.map { 1 - $0 / length } ?? 0,
+                         label: left.map(durationLabel) ?? (block == nil ? "—" : durationLabel(length)),
+                         caption: started != nil ? "left" : block == nil ? "no block" : "block", labelSize: 15)
+                    stat(started != nil ? "ends" : "due",
+                         started != nil ? shortClock(started!.addingTimeInterval(length)) : shortWhen(task.dueAt))
+                    stat(started != nil ? "if it gets hard" : "block",
+                         started != nil ? (ifThen?.isEmpty == false ? ifThen! : "phone away") : (blockSpan(block) ?? "not set"))
+                }
+                HStack(spacing: 10) {
+                    PillButton(label: started != nil ? "mark done" : "start block", primary: true, wide: true,
+                               feedback: started != nil ? .success : .impact(weight: .light)) {
+                        if started != nil { Task { await state.done(task.id) } } else { withAnimation(Theme.spring) { started = Date() } }
+                    }
+                    PillButton(label: started != nil ? "end" : "snooze") {
+                        if started != nil { withAnimation(Theme.spring) { started = nil } } else { open() }
+                    }
+                }
+            }
+        }
+        .card()
+    }
+
+    private func stat(_ k: String, _ v: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(k).font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+            Text(v).font(.geist(size: 16, weight: .medium)).tracking(-0.24).foregroundStyle(Theme.title).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Input goals as three small rings: tap one to log a rep, press and hold to take one off or remove it.
+struct RepsCard: View {
+    @EnvironmentObject var state: AppState
+    @State private var adding = false
+    @State private var removing: GoalItem?
+    private var inputs: [GoalItem] { state.goals.filter(\.isInput) }
+    private let colors = [Theme.goal, Theme.goal2, Theme.goal3]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            cardHead("reps", "\(inputs.filter { ($0.today ?? 0) >= $0.target }.count)/\(inputs.count)")
+            HStack(spacing: 4) {
+                ForEach(Array(inputs.prefix(3).enumerated()), id: \.element.id) { i, g in
+                    let done = (g.today ?? 0) >= g.target
+                    Button { Task { await state.logInput(g, count: (g.today ?? 0) + 1) } } label: {
+                        VStack(spacing: 4) {
+                            Ring(size: 34, stroke: 2, fraction: Double(g.today ?? 0) / Double(max(g.target, 1)), color: colors[i], label: done ? "✓" : "")
+                            Text(g.name.split(separator: " ").first.map(String.init) ?? g.name).font(.geist(size: 10.5)).foregroundStyle(Theme.tertiary)
+                                .lineLimit(1).fixedSize()
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PressStyle())
+                    .sensoryFeedback(.impact(weight: .light), trigger: g.today)
+                    .accessibilityLabel("log \(g.name)")
+                    .contextMenu {
+                        Button("take one off", systemImage: "minus") { Task { await state.logInput(g, count: (g.today ?? 0) - 1) } }
+                        Button("remove", systemImage: "trash", role: .destructive) { removing = g }
+                    }
+                }
+                if inputs.count < 3 {
+                    Button { adding = true } label: {
+                        VStack(spacing: 4) {
+                            Ring(size: 34, stroke: 2, fraction: 0, label: "+")
+                            Text("add").font(.geist(size: 10.5)).foregroundStyle(Theme.tertiary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PressStyle()).accessibilityLabel("add a rep")
+                }
+            }
+        }
+        .card(spacing: 8)
+        .frame(maxHeight: .infinity)
+        .sheet(isPresented: $adding) { GoalSheet().environmentObject(state) }
+        .confirmationDialog("remove \(removing?.name ?? "")? its history is kept.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("remove", role: .destructive) { if let g = removing { Task { await state.deleteGoal(g.id) } } }
+        }
+    }
+}
+
+/// Outcome goals in one number: the average share done. Opens the full list.
+struct NeedleCard: View {
+    @EnvironmentObject var state: AppState
+    let open: () -> Void
+    private var outcomes: [GoalItem] { state.goals.filter { !$0.isInput } }
+
+    var body: some View {
+        let share = outcomes.isEmpty ? 0 : outcomes.map(outcomeFraction).reduce(0, +) / Double(outcomes.count)
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 6) {
+                sectionLabel("moving the needle")
+                Text("\(Int((share * 100).rounded()))%").font(.geist(size: 24)).tracking(-0.72).monospacedDigit().foregroundStyle(Theme.title)
+                Bar(fraction: share, strong: true)
+                Text(outcomes.isEmpty ? "add a goal" : "\(outcomes.count) goal\(outcomes.count == 1 ? "" : "s")")
+                    .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+            }
+            .card(spacing: 6)
+            .frame(maxHeight: .infinity)
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
+/// The outcome goals, in a sheet from the needle card.
+struct OutcomesSheet: View {
+    var body: some View {
+        ScrollView { MailboxSection().padding(24).padding(.top, 8) }.sheetChrome()
     }
 }
 
@@ -254,12 +332,12 @@ struct TaskSheet: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     sheetTitle(task.title)
-                    Text("due " + dueLine(task.dueAt)).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                    Text("due " + dueLine(task.dueAt)).font(.geist(size: 14.5)).foregroundStyle(Theme.secondary)
                     if !task.reasons.isEmpty {
                         Text(task.reasons.joined(separator: ", ").lowercased().replacingOccurrences(of: "_", with: " "))
-                            .font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
+                            .font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
                     }
-                    if task.atRisk { Text("at risk. give it your first free block.").font(.system(size: 13.5)).foregroundStyle(Theme.body) }
+                    if task.atRisk { Text("at risk. give it your first free block.").font(.geist(size: 13.5)).foregroundStyle(Theme.body) }
                 }
                 // the sheet closes at once, the agent catches up behind it
                 PillButton(label: "mark done", primary: true, feedback: .success) {
@@ -277,41 +355,6 @@ struct TaskSheet: View {
 }
 
 
-/// The #1 task: heavier than the rest, with when to do it and the plan for what gets in the way.
-struct FocusCard: View {
-    let task: RankedTask
-    let block: TimeBlock?
-    let ifThen: String?
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    FirstTag()
-                    if task.atRisk { Text("at risk").font(.system(size: 12)).foregroundStyle(Theme.accent) }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-                }
-                Text(task.title).font(.system(size: 22)).tracking(-0.3).foregroundStyle(Theme.title)
-                    .multilineTextAlignment(.leading)
-                Text(dueLine(task.dueAt)).font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                let b = blockLine(block)
-                if !b.isEmpty {
-                    Label(b, systemImage: "clock").font(.system(size: 13.5)).foregroundStyle(Theme.body)
-                }
-                if let p = ifThen, !p.isEmpty {
-                    Text("if it gets hard: " + p).font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                }
-            }
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityHint("snooze or mark done")
-    }
-}
 
 /// From 9 pm until answered: did #1 happen, why not, and one thing to let go of.
 struct CheckinCard: View {
@@ -324,8 +367,8 @@ struct CheckinCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionLabel("tonight")
-            Text("did #1 happen?").font(.system(size: 22)).tracking(-0.3).foregroundStyle(Theme.title)
-            if let t = topTitle { Text(t).font(.system(size: 13)).foregroundStyle(Theme.secondary) }
+            Text("did #1 happen?").font(.geist(size: 22)).tracking(-0.3).foregroundStyle(Theme.title)
+            if let t = topTitle { Text(t).font(.geist(size: 13)).foregroundStyle(Theme.secondary) }
             HStack(spacing: 10) {
                 PillButton(label: "yes", primary: answer == true, feedback: .success) { withAnimation(Theme.spring) { answer = true } }
                 PillButton(label: "no", primary: answer == false) { withAnimation(Theme.spring) { answer = false } }
@@ -338,14 +381,13 @@ struct CheckinCard: View {
                 PillButton(label: "done for today", primary: true) { save() }
             }
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .card()
     }
 
     private func field(_ prompt: String, _ text: Binding<String>) -> some View {
-        TextField(prompt, text: text, axis: .vertical).font(.system(size: 15)).foregroundStyle(Theme.title)
-            .lineLimit(1...3).padding(.horizontal, 16).padding(.vertical, 12)
-            .glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        TextField(prompt, text: text, axis: .vertical).font(.geist(size: 15)).foregroundStyle(Theme.title)
+            .lineLimit(1...3).padding(.horizontal, 16).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card2))
             .onChange(of: text.wrappedValue) { _, v in if v.count > 200 { text.wrappedValue = String(v.prefix(200)) } }
     }
 
@@ -371,13 +413,13 @@ struct EodCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionLabel("log today")
-            Text("how'd it go?").font(.system(size: 22)).tracking(-0.3).foregroundStyle(Theme.title)
+            Text("how'd it go?").font(.geist(size: 22)).tracking(-0.3).foregroundStyle(Theme.title)
             Text("\(eod.tasksDoneToday) task\(eod.tasksDoneToday == 1 ? "" : "s") done" + (eod.goal.map { ", goal: \($0)" } ?? ""))
-                .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                .font(.geist(size: 13)).foregroundStyle(Theme.secondary)
             TextField("a few bullets, high level", text: $bullets, axis: .vertical)
-                .font(.system(size: 15)).foregroundStyle(Theme.title)
-                .lineLimit(3...8).padding(.horizontal, 16).padding(.vertical, 12)
-                .glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .font(.geist(size: 15)).foregroundStyle(Theme.title)
+                .lineLimit(3...8).padding(.horizontal, 16).padding(.vertical, 14)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card2))
                 .onChange(of: bullets) { _, v in if v.count > 4000 { bullets = String(v.prefix(4000)) } }
             PillButton(label: saving ? "logging" : "log it", primary: true,
                        enabled: !saving && !bullets.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
@@ -385,100 +427,12 @@ struct EodCard: View {
                 Task { await state.saveEod(bullets); saving = false }
             }
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .card()
     }
 }
 
-/// Inputs over outcomes: the reps you control, with "x of 7" and never miss twice.
-struct RepsSection: View {
-    @EnvironmentObject var state: AppState
-    @State private var adding = false
-    private var inputs: [GoalItem] { state.goals.filter(\.isInput) }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                sectionLabel("reps")
-                Spacer()
-                Button { adding = true } label: {
-                    Label("add", systemImage: "plus").font(.system(size: 14)).foregroundStyle(Theme.title)
-                        .padding(.horizontal, 14).frame(minHeight: 36).glass(Capsule()).frame(minHeight: 44)
-                }.buttonStyle(PressStyle())
-            }
-            if inputs.isEmpty {
-                Text("the inputs you control, counted every day. results come later, the reps come first.")
-                    .font(.system(size: 14)).foregroundStyle(Theme.secondary)
-            }
-            ForEach(inputs) { g in RepRow(goal: g) }
-        }
-        .sheet(isPresented: $adding) { GoalSheet().environmentObject(state) }
-    }
-}
 
-struct RepRow: View {
-    @EnvironmentObject var state: AppState
-    let goal: GoalItem
-    @State private var confirmDelete = false
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(goal.name).font(.system(size: 16)).foregroundStyle(Theme.title)
-                HStack(spacing: 10) {
-                    Text(repsLine(goal)).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Theme.secondary)
-                    WeekDots(counts: goal.last7 ?? [], target: goal.target)
-                    Text("\(goal.hit7 ?? 0) of 7").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
-                }
-                if goal.missedTwice == true {
-                    Text("missed twice. today counts.").font(.system(size: 12.5)).foregroundStyle(Theme.title)
-                }
-            }
-            Spacer(minLength: 0)
-            Button { Task { await state.logInput(goal, count: (goal.today ?? 0) + 1) } } label: {
-                Image(systemName: (goal.today ?? 0) >= goal.target ? "checkmark" : "plus")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle((goal.today ?? 0) >= goal.target ? Theme.paper : Theme.title)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44)
-                    .background {
-                        if (goal.today ?? 0) >= goal.target {
-                            Circle().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.82)], startPoint: .top, endPoint: .bottom))
-                        } else {
-                            Circle().fill(Color.clear).glass(Circle())
-                        }
-                    }
-            }
-            .buttonStyle(PressStyle())
-            .sensoryFeedback(.impact(weight: .light), trigger: goal.today)
-            .accessibilityLabel("add one to \(goal.name)")
-        }
-        .contentShape(Rectangle())
-        .contextMenu {
-            Button("take one off", systemImage: "minus") { Task { await state.logInput(goal, count: (goal.today ?? 0) - 1) } }
-            Button("remove", systemImage: "trash", role: .destructive) { confirmDelete = true }
-        }
-        .confirmationDialog("remove \(goal.name)? its history is kept.", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("remove", role: .destructive) { Task { await state.deleteGoal(goal.id) } }
-        }
-    }
-}
-
-/// Seven small marks, oldest first: filled when the target was hit, a ring when not.
-struct WeekDots: View {
-    let counts: [Int]
-    let target: Int
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(counts.enumerated()), id: \.offset) { i, n in
-                Circle().fill(n >= target ? Theme.ink : Color.clear)
-                    .overlay(Circle().stroke(n >= target ? Theme.ink : Theme.tertiary, lineWidth: 1))
-                    .frame(width: i == counts.count - 1 ? 7 : 5, height: i == counts.count - 1 ? 7 : 5)
-            }
-        }
-        .accessibilityElement().accessibilityLabel("\(counts.filter { $0 >= target }.count) of \(counts.count) days hit")
-    }
-}
 
 /// Outcome goals: set them, then stop checking. Quiet bars at the bottom of the page.
 struct MailboxSection: View {
@@ -490,22 +444,22 @@ struct MailboxSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                sectionLabel("in the mailbox")
+                sectionLabel("moving the needle")
                 Spacer()
-                Button("add") { adding = true }.font(.system(size: 13)).foregroundStyle(Theme.secondary).frame(minHeight: 44)
+                Button("add") { adding = true }.font(.geist(size: 13)).foregroundStyle(Theme.secondary).frame(minHeight: 44)
             }
             if outcomes.isEmpty {
                 Text("outcome goals go here. set them, then put your attention on the reps.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.tertiary)
+                    .font(.geist(size: 13)).foregroundStyle(Theme.tertiary)
             }
             ForEach(outcomes) { g in
                 Button { editing = g } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(g.name).font(.system(size: 14.5)).foregroundStyle(Theme.body)
+                            Text(g.name).font(.geist(size: 14.5)).foregroundStyle(Theme.body)
                             Spacer()
                             Text("\(g.current ?? 0) of \(g.target)" + (g.unit.isEmpty ? "" : " " + g.unit))
-                                .font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                                .font(.geist(size: 12.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
                         }
                         Bar(fraction: outcomeFraction(g), strong: false)
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -543,13 +497,13 @@ struct GoalSheet: View {
                 Text(kind == "input"
                      ? "something you control, counted daily. ask: how many reps would make missing the result unreasonable?"
                      : "the result you want. it sits in the mailbox, you update it now and then.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    .font(.geist(size: 13)).foregroundStyle(Theme.secondary)
                 if kind == "input" {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(suggestions, id: \.0) { s in
                                 Button { name = s.0; unit = s.1 } label: {
-                                    Text(s.0).font(.system(size: 13)).foregroundStyle(Theme.body)
+                                    Text(s.0).font(.geist(size: 13)).foregroundStyle(Theme.body)
                                         .padding(.horizontal, 14).frame(minHeight: 36).glass(Capsule())
                                 }.buttonStyle(PressStyle())
                             }
@@ -571,7 +525,7 @@ struct GoalSheet: View {
     }
 
     private func input(_ prompt: String, _ text: Binding<String>, numbers: Bool = false) -> some View {
-        TextField(prompt, text: text).font(.system(size: 16)).foregroundStyle(Theme.title)
+        TextField(prompt, text: text).font(.geist(size: 16)).foregroundStyle(Theme.title)
             #if os(iOS)
             .keyboardType(numbers ? .numberPad : .default)
             #endif
@@ -600,8 +554,8 @@ struct OutcomeSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             sheetTitle(goal.name)
-            Text("target \(goal.target)" + (goal.unit.isEmpty ? "" : " " + goal.unit)).font(.system(size: 14)).foregroundStyle(Theme.secondary)
-            TextField("where you are now", text: $current).font(.system(size: 22)).foregroundStyle(Theme.title)
+            Text("target \(goal.target)" + (goal.unit.isEmpty ? "" : " " + goal.unit)).font(.geist(size: 14)).foregroundStyle(Theme.secondary)
+            TextField("where you are now", text: $current).font(.geist(size: 22)).foregroundStyle(Theme.title)
                 #if os(iOS)
                 .keyboardType(.numberPad)
                 #endif
@@ -630,17 +584,18 @@ struct StreakChip: View {
         let tier = streakTier(days)
         HStack(spacing: 5) {
             if tier >= 2 { Image(systemName: "flame.fill").font(.system(size: 11)) }
-            Text(days == 0 ? "check in to start a streak" : "\(days) day streak" + (tier == 4 ? ", best yet" : ""))
-                .font(.system(size: 13, weight: tier >= 3 ? .medium : .regular)).monospacedDigit()
+            Text("\(days) day streak" + (tier == 4 ? " · best yet" : "")).font(.geist(size: 13, weight: .medium)).monospacedDigit()
         }
-        .foregroundStyle(tier >= 3 ? Color.white : tier >= 1 ? Theme.accent : Theme.secondary)
-        .padding(.horizontal, tier >= 2 ? 10 : 0).padding(.vertical, tier >= 2 ? 4 : 0)
+        .foregroundStyle(tier >= 3 ? Color.white : tier >= 1 ? Theme.accent : Theme.title)
+        .padding(.horizontal, 12).padding(.vertical, 6)
         .background {
             switch tier {
-            case 4: Capsule().fill(LinearGradient(colors: [Theme.accent, Color(red: 0.86, green: 0.18, blue: 0.1)], startPoint: .leading, endPoint: .trailing))
+            case 4: Capsule().fill(LinearGradient(colors: [Theme.accent, Theme.hex(0x8a1f05)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .padding(-0.5).overlay(Capsule().stroke(Theme.accent.opacity(0.24), lineWidth: 3).padding(-1.5))
             case 3: Capsule().fill(Theme.accent)
-            case 2: Capsule().fill(Theme.accent.opacity(0.16))
-            default: EmptyView()
+            case 2: Capsule().fill(Theme.card).overlay(Capsule().fill(Theme.accent.opacity(0.16)))
+            case 1: Capsule().fill(Theme.card).overlay(Capsule().strokeBorder(Theme.accent.opacity(0.45), lineWidth: 0.5))
+            default: Capsule().fill(Theme.card).overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
             }
         }
         .accessibilityElement(children: .combine)

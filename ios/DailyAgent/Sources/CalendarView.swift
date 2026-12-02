@@ -2,13 +2,12 @@ import SwiftUI
 
 struct CalendarView: View {
     @EnvironmentObject var state: AppState
-    @State private var selected = weekDays(from: Date())[0]
-    @State private var adding = false
+    @Environment(\.colorScheme) private var scheme
+    @State private var selected = dayString(Date())
     @State private var editing: AgendaItem?
-    @Namespace private var pick
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var days: [String] { weekDays(from: Date()) }
+    private let hour: CGFloat = 44  // points per hour on the timeline
+    private var todayKey: String { dayString(Date()) }
 
     private func date(_ day: String) -> Date {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
@@ -24,103 +23,158 @@ struct CalendarView: View {
         buildAgenda(day: day, events: state.weekEvents[day] ?? [], tasks: state.weekTasks, firstTaskId: state.firstTaskId)
     }
 
+    private func load(_ day: String) -> Int { (state.weekEvents[day] ?? []).filter { !$0.allDay }.count }
+    private func due(_ day: String) -> Bool { state.weekTasks.contains { localDay($0.dueAt) == day } }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                HStack {
-                        BigTitle(text: text(selected, "MMMM"))
-                        Spacer()
-                        Button { adding = true } label: {
-                            Label("add", systemImage: "plus").font(.system(size: 14)).foregroundStyle(Theme.title)
-                                .padding(.horizontal, 14).frame(minHeight: 36).glass(Capsule())
-                                .frame(minHeight: 44)
-                        }.buttonStyle(PressStyle())
+            VStack(alignment: .leading, spacing: 8) {
+                ScreenHeader(title: text(todayKey, "MMMM")) {
+                    Color.clear.frame(height: 12)  // the preview keeps an empty subtitle line here
+                } trailing: {
+                    Button { withAnimation(Theme.spring) { selected = todayKey } } label: { Chip(text: "today") }
+                        .buttonStyle(PressStyle())
+                    ThemeToggle()
                 }
-                weekStrip
-                let a = agenda(selected)
-                VStack(alignment: .leading, spacing: 26) {
-                    if !state.weekLoaded {
-                        Text(state.waitingText).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
-                    } else if a.isEmpty {
-                        Text("nothing on this day.").font(.system(size: 14.5)).foregroundStyle(Theme.secondary).reveal()
-                    } else {
-                        section("all day", a.allDay)
-                        section("morning", a.morning)
-                        section("afternoon", a.afternoon)
-                        section("evening", a.evening)
-                    }
-                }
-                .id(selected)  // a new day's agenda rises in fresh
-                if let p = state.problem, state.weekLoaded { Text(p).font(.system(size: 12.5)).foregroundStyle(Theme.secondary) }
+                month.reveal(0)
+                dayCard.reveal(1)
+                if let p = state.problem, state.weekLoaded { Text(p).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             }
             .page()
         }
         .refreshable { await state.loadWeek() }
         .task { await state.loadWeek() }
-        .sheet(isPresented: $adding) { AddItemSheet(day: selected).environmentObject(state) }
+        .onAppear { if let d = state.calendarDay { selected = d } }
+        .onChange(of: selected) { _, d in state.calendarDay = d }
         .sheet(item: $editing) { it in EditItemSheet(item: it).environmentObject(state) }
     }
 
-    private var weekStrip: some View {
-        HStack(spacing: 0) {
-            ForEach(days, id: \.self) { d in
-                let busy = !agenda(d).isEmpty
-                Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { selected = d } } label: {
-                    VStack(spacing: 6) {
-                        Text(text(d, "EEE").lowercased().prefix(2)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                        Text(text(d, "d")).font(.system(size: 16, weight: selected == d ? .medium : .regular))
-                            .foregroundStyle(selected == d ? Theme.paper : Theme.title)
-                            .frame(width: 34, height: 34)
-                            .background {
-                                // one white disc that glides between the days
-                                if selected == d {
-                                    Circle().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.82)], startPoint: .top, endPoint: .bottom))
-                                        .shadow(color: Theme.ink.opacity(0.15), radius: 8)
-                                        .matchedGeometryEffect(id: "selected-day", in: pick)
-                                }
-                            }
-                        Circle().fill(busy ? Theme.secondary : Color.clear).frame(width: 4, height: 4)
-                    }.frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(PressStyle())
-                .accessibilityLabel(text(d, "EEEE MMMM d") + (busy ? ", busy" : ""))
-                .accessibilityAddTraits(selected == d ? .isSelected : [])
+    /// The month as a heatmap: shade is how busy, an outline is something due, today in orange.
+    private var month: some View {
+        let cells = monthGrid(Date())
+        return VStack(spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
+                ForEach(Array(["m", "t", "w", "t", "f", "s", "s"].enumerated()), id: \.offset) { _, l in
+                    Text(l).font(.geist(size: 11)).foregroundStyle(Theme.tertiary).padding(.bottom, 2)
+                }
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, d in
+                    if let d { cell(dayString(d)) } else { Color.clear.frame(height: 42) }
+                }
             }
+            HStack(spacing: 16) {
+                Text("shade = how busy"); Text("outline = something due")
+            }
+            .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.top, 4)
         }
+        .card(padding: EdgeInsets(top: 12, leading: 8, bottom: 12, trailing: 8))
         .sensoryFeedback(.selection, trigger: selected)
     }
 
-    @ViewBuilder
-    private func section(_ label: String, _ items: [AgendaItem]) -> some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 16) {
-                sectionLabel(label)
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, it in
-                    row(it).reveal(i)
+    private func cell(_ day: String) -> some View {
+        let n = min(load(day), 4), sel = day == selected, isToday = day == todayKey
+        let shade = scheme == .dark ? Color.white.opacity(0.03 + Double(n) * 0.07) : Color.black.opacity(0.025 + Double(n) * 0.05)
+        return Button { withAnimation(Theme.spring) { selected = day } } label: {
+            Text(text(day, "d")).font(.geist(size: 14.5, weight: sel || isToday ? .medium : .regular)).monospacedDigit()
+                .foregroundStyle(sel ? Theme.actInk : isToday ? Theme.accent : n > 2 ? Theme.title : Theme.secondary)
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(sel ? Theme.act : shade))
+                .overlay { if due(day) && !sel { Circle().strokeBorder(Theme.tertiary, lineWidth: 1) } }
+                .scaleEffect(sel ? 1.04 : 1)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(text(day, "EEEE MMMM d") + (due(day) ? ", something due" : ""))
+        .accessibilityAddTraits(sel ? .isSelected : [])
+    }
+
+    /// The selected day: what's due, then a timeline of its events with a now line on today.
+    private var dayCard: some View {
+        let a = agenda(selected)
+        let rows = (a.allDay + a.morning + a.afternoon + a.evening).filter { $0.isTask || $0.rawEnd == nil }
+        let blocks = (a.morning + a.afternoon + a.evening).filter { !$0.isTask && $0.rawEnd != nil }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(text(selected, "EEEE, MMMM d").lowercased()).font(.geist(size: 16, weight: .medium)).tracking(-0.24).foregroundStyle(Theme.title)
+                Spacer()
+                if due(selected) { Text("something due").font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
+            }
+            if !state.weekLoaded {
+                Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary)
+            } else if rows.isEmpty && blocks.isEmpty {
+                Text("nothing booked. a good day for deep work.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 8).padding(.horizontal, 2)
+            }
+            ForEach(rows) { it in
+                tappable(it) {
+                    HStack(spacing: 10) {
+                        Circle().fill(it.isTask ? Theme.title : .clear).overlay(Circle().stroke(Theme.title, lineWidth: 1.2)).frame(width: 7, height: 7)
+                        Text(it.title).font(.geist(size: 15)).foregroundStyle(Theme.title).lineLimit(1)
+                        if it.isFirst { FirstTag() }
+                        Spacer(minLength: 0)
+                        Text(it.timeText).font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                    }
+                    .frame(minHeight: 32)
                 }
             }
+            if !blocks.isEmpty { timeline(blocks) }
+        }
+        .card(spacing: 12)
+        .id(selected)
+    }
+
+    private func timeline(_ blocks: [AgendaItem]) -> some View {
+        let cal = Calendar.current
+        let start = min(8, blocks.map { cal.component(.hour, from: $0.sort) }.min() ?? 8)
+        let end = max(17, blocks.compactMap { $0.rawEnd }.map { cal.component(.hour, from: $0) + 1 }.max() ?? 17)
+        let hours = Array(start...end)
+        func y(_ d: Date) -> CGFloat {
+            CGFloat(cal.component(.hour, from: d) - start) * hour + CGFloat(cal.component(.minute, from: d)) / 60 * hour
+        }
+        return HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(hours, id: \.self) { h in
+                    Text(h == 12 ? "12p" : h > 12 ? "\(h - 12)p" : "\(h)a").font(.geist(size: 10.5)).monospacedDigit()
+                        .foregroundStyle(Theme.tertiary).frame(height: hour, alignment: .top).offset(y: -7)
+                }
+            }
+            .frame(width: 34, alignment: .leading)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(hours.enumerated()), id: \.offset) { i, _ in
+                    Rectangle().fill(Theme.hair).frame(height: 0.5).offset(y: CGFloat(i) * hour)
+                }
+                ForEach(blocks) { it in
+                    let top = y(it.sort), h = max((it.rawEnd.map(y) ?? top + hour) - top, 22)
+                    tappable(it) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(it.title).font(.geist(size: 13)).foregroundStyle(Theme.title).lineLimit(1)
+                            if h >= hour - 4 { Text(it.timeText).font(.geist(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1) }
+                        }
+                        .padding(.horizontal, 11).padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card2))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hair, lineWidth: 0.5))
+                    }
+                    .frame(height: h - 4).padding(.leading, 8).offset(y: top + 2)
+                }
+                if selected == todayKey {
+                    let now = y(Date())
+                    if now >= 0 && now <= CGFloat(hours.count) * hour {
+                        Rectangle().fill(Theme.accent).frame(height: 1.5).offset(y: now)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: CGFloat(hours.count) * hour, alignment: .top)
+            .overlay(alignment: .leading) { Rectangle().fill(Theme.hair).frame(width: 0.5) }
         }
     }
 
+    /// Items the app itself added open the edit sheet, everything else is read only here.
     @ViewBuilder
-    private func row(_ it: AgendaItem) -> some View {
-        let content = HStack(alignment: .top, spacing: 14) {
-            // a filled dot is a task, a ring is an event
-            Circle().fill(it.isTask ? Theme.ink : Color.clear)
-                .overlay(Circle().stroke(Theme.title, lineWidth: 1.2))
-                .frame(width: 9, height: 9).padding(.top, 6)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(it.title).font(.system(size: 16)).foregroundStyle(Theme.title)
-                    if it.isFirst { FirstTag() }
-                }
-                Text(it.timeText).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Theme.secondary)
-            }
-        }
+    private func tappable<C: View>(_ it: AgendaItem, @ViewBuilder _ content: () -> C) -> some View {
         if it.source == "manual" {
-            Button { editing = it } label: { content.contentShape(Rectangle()) }
+            Button { editing = it } label: { content().contentShape(Rectangle()) }
                 .buttonStyle(PressStyle()).accessibilityHint("edit")
         } else {
-            content
+            content()
         }
     }
 }
@@ -146,7 +200,7 @@ struct AddItemSheet: View {
             Picker("", selection: $kind.animation(Theme.spring)) {
                 Text("task").tag("task"); Text("event").tag("event")
             }.pickerStyle(.segmented)
-            TextField("title", text: $title).font(.system(size: 16)).foregroundStyle(Theme.title)
+            TextField("title", text: $title).font(.geist(size: 16)).foregroundStyle(Theme.title)
                 .focused($titleFocused).submitLabel(.done)
                 .padding(.horizontal, 18).frame(minHeight: 48).glass(Capsule())
             if kind == "task" {
@@ -158,8 +212,8 @@ struct AddItemSheet: View {
                 DatePicker("ends", selection: $end).foregroundStyle(Theme.body)
             }
             Text("saved in the agent only. it is never written to google calendar or reminders.")
-                .font(.system(size: 12.5)).foregroundStyle(Theme.tertiary)
-            if failed { Text("could not save. check the connection.").font(.system(size: 12.5)).foregroundStyle(Theme.secondary) }
+                .font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
+            if failed { Text("could not save. check the connection.").font(.geist(size: 12.5)).foregroundStyle(Theme.secondary) }
             PillButton(label: saving ? "saving" : "save", primary: true, enabled: canSave, feedback: .success) { Task { await save() } }
             Spacer()
         }
@@ -225,7 +279,7 @@ struct EditItemSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             sheetTitle(item.isTask ? "Edit task" : "Edit event")
-            TextField("title", text: $title).font(.system(size: 16)).foregroundStyle(Theme.title)
+            TextField("title", text: $title).font(.geist(size: 16)).foregroundStyle(Theme.title)
                 .padding(.horizontal, 18).frame(minHeight: 48).glass(Capsule())
             if item.isTask {
                 DatePicker("due", selection: $when, displayedComponents: [.date, .hourAndMinute])
@@ -234,7 +288,7 @@ struct EditItemSheet: View {
                 DatePicker("starts", selection: $when).foregroundStyle(Theme.body)
                 DatePicker("ends", selection: $end).foregroundStyle(Theme.body)
             }
-            if failed { Text("could not save. check the connection.").font(.system(size: 12.5)).foregroundStyle(Theme.secondary) }
+            if failed { Text("could not save. check the connection.").font(.geist(size: 12.5)).foregroundStyle(Theme.secondary) }
             PillButton(label: saving ? "saving" : "save", primary: true, enabled: canSave, feedback: .success) { Task { await save() } }
             PillButton(label: "delete", feedback: .warning) { confirmDelete = true }
             Spacer()

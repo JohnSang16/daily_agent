@@ -97,7 +97,7 @@ check(dg2.identity == nil && dg2.plan == nil, "an older agent without the new fi
 // money
 check(dollars(286100) == "$2,861" && dollars(0) == "$0" && dollars(-5000) == "-$50" && dollars(99) == "$1", "whole dollar formatting (got \(dollars(286100)), \(dollars(-5000)), \(dollars(99)))")
 check(monthShort("2026-11") == "nov" && monthLong("2026-02") == "february" && monthShort("") == "", "month names")
-check(categoryLabel("FOOD_AND_DRINK") == "food and drink" && categoryLabel("TOTAL") == "all spending", "category labels")
+check(categoryLabel("FOOD_AND_DRINK") == "food & dining" && categoryLabel("MEDICAL") == "medical" && categoryLabel("TOTAL") == "all spending", "category labels")
 check(centsFromDisplay("+2100.00") == 210000 && centsFromDisplay("12.50") == 1250 && centsFromDisplay("4.5") == 450 && centsFromDisplay("7") == 700, "display amount back to cents")
 let acc: [BankAccountInfo] = [
     BankAccountInfo(id: 1, itemId: 1, bank: "Chase", nickname: "Checking", mask: "0001", enabled: true, kind: "depository", subtype: "checking", balanceCents: 100000),
@@ -212,7 +212,7 @@ check(Calendar(identifier: .gregorian).dateComponents(in: TimeZone(identifier: "
 check(plainDate("2026-11") != nil && Calendar(identifier: .gregorian).dateComponents(in: TimeZone(identifier: "UTC")!, from: plainDate("2026-11")!).day == 1, "plain date treats a month key as its first day")
 let rec = try! makeDecoder().decode(Recurring.self, from: Data(#"{"items":[{"merchant":"Netflix","amount_cents":1549,"category":"ENTERTAINMENT","last_date":"2026-11-03","next_date":"2026-12-03","paid_this_month":true}],"monthly_cents":1549}"#.utf8))
 check(rec.items[0].nextDate == "2026-12-03" && rec.items[0].paidThisMonth && rec.monthlyCents == 1549, "decodes recurring")
-check(categoryIcon("FOOD_AND_DRINK") == "fork.knife" && categoryIcon(nil) == "circle.dashed", "category icons")
+check(categoryIcon("FOOD_AND_DRINK") == "line.food" && categoryIcon(nil) == "circle.dashed", "category icons")
 
 check(streamPrefix("start the **physics retake** tonight", words: 2) == "start the" + " ", "types in by word")
 check(streamPrefix("start the **physics retake** tonight", words: 3) == "start the **physics**", "closes half typed bold")
@@ -228,6 +228,25 @@ check(streakTier(2) == 0 && streakTier(3) == 1 && streakTier(7) == 2 && streakTi
 check(monthlyNeedCents(remaining: 60_000, daysLeft: 122) == 15_000 && monthlyNeedCents(remaining: 5_050, daysLeft: 10) == 5_100
       && monthlyNeedCents(remaining: -10, daysLeft: 30) == 0, "monthly need to hit a goal")
 check(onTrack(fraction: 0.5, elapsed: 0.4) && !onTrack(fraction: 0.2, elapsed: 0.6) && onTrack(fraction: 0, elapsed: -1), "goal on track")
+check(brandMark("SPOTIFY USA") == "brand-spotify" && brandMark("Shell Oil 123") == "brand-shell" && brandMark("Kroger") == nil, "brand marks")
+let nyc = TimeZone(identifier: "America/New_York")!
+let noon = parseISO("2026-12-01T17:00:00Z")!
+check(shortWhen("2026-12-03T14:30:00Z", now: noon, tz: nyc) == "thu 9:30 am" && shortWhen("2026-12-02T04:59:00Z", now: noon, tz: nyc) == "today 11:59 pm", "short when")
+check(blockSpan(TimeBlock(start: "2026-12-01T19:00:00Z", end: "2026-12-01T21:00:00Z"), tz: nyc) == "2 to 4 pm"
+      && blockSpan(TimeBlock(start: "2026-12-01T16:00:00Z", end: "2026-12-01T18:30:00Z"), tz: nyc) == "11 am to 1:30 pm", "block span")
+check(durationLabel(7200) == "2h" && durationLabel(4800) == "1h 20" && durationLabel(2700) == "45m", "duration label")
+var gcal = Calendar(identifier: .gregorian); gcal.timeZone = nyc
+let mw = mondayWeek(noon, calendar: gcal)
+check(mw.count == 7 && gcal.component(.weekday, from: mw[0]) == 2 && gcal.component(.day, from: mw[0]) == 30 && gcal.component(.day, from: mw[1]) == 1, "monday first week")
+let grid = monthGrid(noon, calendar: gcal)
+check(grid.count == 35 && grid[0] == nil && gcal.component(.day, from: grid[1]!) == 1 && grid.compactMap { $0 }.count == 31, "december grid starts on tuesday")
+let split = periodSplit([10, 30, 30, 60, 100, 150], days: 3)
+check(split.now == [30, 70, 120] && split.before == [10, 30, 30], "splits now from the period before")
+check(periodSplit([5, 9], days: 3).before.isEmpty && periodSplit([5, 9], days: 3).now == [5, 9], "short series has no before")
+let jan1 = parseISO("2026-01-01T12:00:00Z")!, jul2 = parseISO("2026-07-02T12:00:00Z")!, dec31 = parseISO("2026-12-31T12:00:00Z")!
+let pace = goalPace(current: 100_000, target: 730_000, start: jan1, due: dec31, now: jul2)!
+check(abs(pace.elapsed - 0.5) < 0.01 && abs(pace.underCents - 265_000) < 2_500, "goal pace")
+check(goalPace(current: 900_000, target: 730_000, start: jan1, due: dec31, now: jul2)!.underCents == 0 && goalPace(current: 0, target: 1, start: nil, due: dec31) == nil, "goal pace ahead or unknown")
 
 print(failures == 0 ? "all checks passed" : "\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

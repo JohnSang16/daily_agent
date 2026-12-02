@@ -41,6 +41,10 @@
 	<string>Sends the title, due date and done state of your open reminders to your own agent. Nothing is changed in Reminders.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Turns your dictated question into text on this phone. Nothing is sent until you tap send.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Geist.ttf</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIImageName</key>

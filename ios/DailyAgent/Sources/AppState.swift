@@ -32,6 +32,7 @@ final class AppState: ObservableObject {
     @Published var moneyTab: MoneyTab = .overview
     /// set to switch screens from inside a screen (the dashboard stretch card opens money goals)
     @Published var jumpTo: Screen?
+    @Published var calendarDay: String?  // the day the calendar opens on, when a week strip day was tapped
     @Published var incomeRows: [Txn] = []
     @Published var checkin: CheckinDay?
     @Published var checkinOpen = false  // the morning check in overlay
@@ -301,16 +302,10 @@ final class AppState: ObservableObject {
         return q
     }
 
-    /// Re-fetches for a different range picker selection (7D/1M/3M/1Y/ALL): re-anchors the daily
-    /// series when that range needs one, and always re-sums the category donut to match.
-    func loadMoneySummary(dailyDays: Int?, categoryDays: Int) async {
-        await call { c in summary = try await c.get("/money/summary", query: moneyQuery(dailyDays: dailyDays, categoryDays: categoryDays)) }
-    }
-
     /// Everything the money screen shows, fetched side by side.
     func loadAllMoney() async {
         await call { c in
-            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 31, categoryDays: 31))
+            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 60, categoryDays: 30))
             async let b: [BudgetGoal] = c.get("/budgets")
             async let bk: Banks = c.get("/banks")
             async let p: TxnPage = c.get("/transactions", query: [URLQueryItem(name: "limit", value: "100")])
@@ -334,7 +329,7 @@ final class AppState: ObservableObject {
 
     private func loadOverview() async {
         await call { c in
-            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 31, categoryDays: 31))
+            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 60, categoryDays: 30))
             async let b: [BudgetGoal] = c.get("/budgets")
             let (s1, b1) = try await (s, b)
             summary = s1; budgets = b1
@@ -367,7 +362,9 @@ final class AppState: ObservableObject {
     /// Today first (it warms the agent's explanation cache), then the other six days side by side.
     func loadWeek() async {
         await call { c in
-            let days = weekDays(from: Date())
+            // the whole month for the calendar's heatmap, plus the coming week when it runs into next month
+            let week = weekDays(from: Date())
+            let days = [week[0]] + Set(monthGrid(Date()).compactMap { $0 }.map { dayString($0) } + week).subtracting([week[0]]).sorted()
             let limit = URLQueryItem(name: "limit", value: "500")
             let first: Today = try await c.get("/today", query: [URLQueryItem(name: "date", value: days[0]), limit])
             var events: [String: [EventItem]] = [days[0]: first.events]

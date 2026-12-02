@@ -36,21 +36,21 @@ struct SettingsView: View {
                             }
                         }
                         if checking { ProgressView().controlSize(.small).tint(Theme.secondary) }
-                        Text(status).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).contentTransition(.opacity)
+                        Text(status).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary).contentTransition(.opacity)
                     }
-                    Text("stored in the keychain on this phone only.").font(.system(size: 12.5)).foregroundStyle(Theme.tertiary)
+                    Text("stored in the keychain on this phone only.").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("reminders")
                     Text("sends the title, due date and done state of your open reminders to the agent. nothing is changed in reminders.")
-                        .font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
+                        .font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
                     PillButton(label: "upload reminders") { Task { await state.uploadReminders() } }
-                    Text(state.reminderStatus).font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
+                    Text(state.reminderStatus).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("nightly check-in")
                     Toggle(isOn: $nightly) {
-                        Text("9 pm reminder: did #1 happen?").font(.system(size: 15)).foregroundStyle(Theme.body)
+                        Text("9 pm reminder: did #1 happen?").font(.geist(size: 15)).foregroundStyle(Theme.body)
                     }
                     .tint(Theme.toggle).frame(minHeight: 44)
                     .onChange(of: nightly) { _, on in
@@ -60,11 +60,11 @@ struct SettingsView: View {
                             else { nightlyNote = "" }
                         }
                     }
-                    if !nightlyNote.isEmpty { Text(nightlyNote).font(.system(size: 12.5)).foregroundStyle(Theme.secondary) }
-                    Text("a local reminder on this phone. nothing is sent anywhere.").font(.system(size: 12.5)).foregroundStyle(Theme.tertiary)
+                    if !nightlyNote.isEmpty { Text(nightlyNote).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary) }
+                    Text("a local reminder on this phone. nothing is sent anywhere.").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
                 }
                 Text("js ai " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
-                    .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+                    .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
             }
             .page()
             .animation(Theme.ease, value: status)
@@ -82,7 +82,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func field<V: View>(_ v: V) -> some View {
-        v.font(.system(size: 16)).foregroundStyle(Theme.title)
+        v.font(.geist(size: 16)).foregroundStyle(Theme.title)
             .padding(.horizontal, 18).frame(minHeight: 48).glass(Capsule())
             #if os(iOS)
             .textInputAutocapitalization(.never).autocorrectionDisabled()

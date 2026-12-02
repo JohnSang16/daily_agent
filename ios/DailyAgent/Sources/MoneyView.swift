@@ -1,94 +1,36 @@
 import SwiftUI
 
 enum MoneyTab: String, CaseIterable, Identifiable {
-    case overview, banks, activity, goals
+    case overview, activity, goals
     var id: String { rawValue }
 }
 
-/// Stocks-style range picker. Plaid transactions are date only (no time of day), so there's no
-/// real sub-day data: 7D/1M read the daily series, 3M/1Y/ALL read the monthly totals.
-enum MoneyRange: String, CaseIterable, Identifiable {
-    case d7 = "7D", m1 = "1M", m3 = "3M", y1 = "1Y", all = "ALL"
-    var id: String { rawValue }
-
-    /// Non-nil for the two daily-resolution ranges: how many days AppState should fetch.
-    var dailyDays: Int? {
-        switch self {
-        case .d7: return 7
-        case .m1: return 31
-        case .m3, .y1, .all: return nil
-        }
-    }
-
-    /// Non-nil for the three month-resolution ranges: how many trailing months to show.
-    /// `.all` is nil meaning "everything already loaded", not a magic large number.
-    var monthCount: Int? {
-        switch self {
-        case .m3: return 3
-        case .y1: return 12
-        case .d7, .m1, .all: return nil
-        }
-    }
-
-    /// How many trailing days the category donut should sum over. Always sent to the backend
-    /// (unlike dailyDays, which only the two daily-resolution ranges need).
-    var categoryDays: Int {
-        switch self {
-        case .d7: return 7
-        case .m1: return 31
-        case .m3: return 92
-        case .y1: return 366
-        case .all: return 3650  // this account's real history is a few months, 10 years covers "all"
-        }
-    }
-
-    private var windowPhrase: String {
-        switch self {
-        case .d7: return "last 7 days"
-        case .m1: return "last 30 days"
-        case .m3: return "last 3 months"
-        case .y1: return "last year"
-        case .all: return "all time"
-        }
-    }
-
-    var label: String { "spent, \(windowPhrase)" }
-    var categoryLabel: String { "where it went, \(windowPhrase)" }
-}
-
-struct TrendPoint: Identifiable, Equatable {
-    let id: String
-    let date: Date
-    let cents: Int
-}
-
-/// Money: three views of the same data. Overview (spend trend, categories, goals), banks and
-/// net worth, and the activity list (search and filters, income included).
+/// Money: overview (the 30 day spend against the 30 before, bills, categories), activity (by day),
+/// and goals (what's left this month, budgets, savings goals).
 struct MoneyView: View {
     @EnvironmentObject var state: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var pick
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                VStack(alignment: .leading, spacing: 4) {
-                    BigTitle(text: "Money")
-                    Text(state.summary.map { monthLong($0.thisMonth.month) } ?? " ").font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
-                        .contentTransition(.opacity)
+            VStack(alignment: .leading, spacing: 8) {
+                ScreenHeader(title: "Money") {
+                    Text(monthName()).font(.geist(size: 15)).foregroundStyle(Theme.secondary).padding(.top, -6)
+                } trailing: {
+                    ThemeToggle()
                 }
-                tabs
+                Segmented(options: MoneyTab.allCases.map(\.rawValue),
+                          selection: Binding(get: { MoneyTab.allCases.firstIndex(of: state.moneyTab) ?? 0 },
+                                             set: { state.moneyTab = MoneyTab.allCases[$0] }))
                 Group {
                     switch state.moneyTab {
                     case .overview: MoneyOverviewView()
-                    case .banks: BanksView()
                     case .activity: ActivityView()
                     case .goals: GoalsView()
                     }
                 }
                 .transition(.opacity)
                 .id(state.moneyTab)
-                if let p = state.problem, state.summary != nil { Text(p).font(.system(size: 12.5)).foregroundStyle(Theme.secondary) }
+                if let p = state.problem, state.summary != nil { Text(p).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             }
             .page()
         }
@@ -96,363 +38,185 @@ struct MoneyView: View {
         .refreshable { await state.loadAllMoney() }
         .task { await state.loadAllMoney() }
     }
+}
 
-    private var tabs: some View {
-        HStack(spacing: 4) {
-            ForEach(MoneyTab.allCases) { t in
-                Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { state.moneyTab = t } } label: {
-                    Text(t.rawValue).font(.system(size: 13, weight: state.moneyTab == t ? .medium : .regular))
-                        .foregroundStyle(state.moneyTab == t ? Theme.paper : Theme.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background {
-                            if state.moneyTab == t {
-                                Capsule().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.84)], startPoint: .top, endPoint: .bottom))
-                                    .matchedGeometryEffect(id: "money-tab", in: pick)
-                            }
-                        }
-                }.buttonStyle(PressStyle())
-            }
-        }
-        .padding(4).glass(Capsule())
-        .sensoryFeedback(.selection, trigger: state.moneyTab)
-    }
+private func monthName() -> String {
+    let f = DateFormatter(); f.dateFormat = "MMMM"; return f.string(from: Date()).lowercased()
 }
 
 // MARK: overview
 
 struct MoneyOverviewView: View {
     @EnvironmentObject var state: AppState
-    @State private var editing: BudgetGoal?
-    @State private var adding = false
-    @State private var range: MoneyRange = .m1
-    @State private var loadedRange: MoneyRange = .m1  // matches AppState's default fetch
-    /// The chart only ever reads this, never `range` directly. For 7D/1M, s.daily's point count
-    /// depends on which daily_days was last actually fetched, so the chart must not touch a range
-    /// until its data has really landed, or it shows the wrong point count under the new label
-    /// for one frame, a transition Charts' own animation machinery can't always handle safely.
-    @State private var chartRange: MoneyRange = .m1
-    @Namespace private var heroPick
 
     var body: some View {
         if let s = state.summary {
-            VStack(alignment: .leading, spacing: 34) {
-                heroCard(s).reveal(0)
-                categories(s).reveal(1)
-                goals.reveal(2)
+            let split = periodSplit(s.daily.map(\.cumulativeSpendCents), days: 30)
+            VStack(alignment: .leading, spacing: 8) {
+                hero(split).reveal(0)
+                if let r = state.recurring, !r.items.isEmpty { bills(r).reveal(1) }
+                categories(s).reveal(2)
             }
-            .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: s.categories.map(\.category)).environmentObject(state) }
-            .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: s.categories.map(\.category)).environmentObject(state) }
         } else {
-            Text(state.waitingText).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+            Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.top, 8)
         }
     }
 
-    private func heroCard(_ s: MoneySummary) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionLabel(range.label)
-            Text(dollars(rangeSpendCents(s)))
-                .font(.system(size: 34, weight: .light))
-                .monospacedDigit().foregroundStyle(Theme.title).contentTransition(.numericText())
-            // chartRange (not range): see the property's comment. Keeps the chart from ever
-            // showing data for the wrong point count under a range it hasn't actually landed yet.
-            TrendLineChart(points: heroPoints(s), monthly: chartRange == .m3 || chartRange == .y1 || chartRange == .all)
-                .id(chartRange)
-            heroToggle
+    private func hero(_ split: (now: [Int], before: [Int])) -> some View {
+        let spent = split.now.last ?? 0, before = split.before.last
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                if let line = averageComparisonLine(current: s.thisMonth.spendCents, others: s.months.dropLast().map(\.spendCents)) {
-                    Text(line).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                }
+                sectionLabel("spent, last 30 days")
                 Spacer()
-                Text("income \(dollars(s.thisMonth.incomeCents)) · net \(s.thisMonth.netCents >= 0 ? "+" : "")\(dollars(s.thisMonth.netCents))")
-                    .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-            }
-        }
-        .padding(18)
-        .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    /// Full width, equal segments. Squeezed next to the header label instead, 5 of them had no
-    /// room left over and truncated to "..." (confirmed with an offscreen render before this fix).
-    private var heroToggle: some View {
-        HStack(spacing: 2) {
-            ForEach(MoneyRange.allCases) { m in
-                Button {
-                    withAnimation(Theme.spring) { range = m }
-                    guard m != loadedRange else { return }
-                    loadedRange = m
-                    // chartRange changes are never animated: see TrendLineChart's comment.
-                    if m.dailyDays == nil {
-                        // month-resolution: s.months is already loaded and stable, the chart is
-                        // correct right away. Still refetch in the background for category_days.
-                        chartRange = m
-                        Task { await state.loadMoneySummary(dailyDays: m.dailyDays, categoryDays: m.categoryDays) }
-                    } else {
-                        // 7D/1M: don't touch the chart until the re-anchored daily series is
-                        // actually in hand. Bail if the user has since picked something else,
-                        // so a slow response can't clobber a newer selection.
-                        Task {
-                            await state.loadMoneySummary(dailyDays: m.dailyDays, categoryDays: m.categoryDays)
-                            if range == m { chartRange = m }
+                HStack(spacing: 12) {
+                    HStack(spacing: 5) { Capsule().fill(Theme.title).frame(width: 12, height: 2); Text("now") }
+                    if !split.before.isEmpty {
+                        HStack(spacing: 5) {
+                            Line().stroke(Theme.tertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).frame(width: 12, height: 1.5)
+                            Text("before")
                         }
                     }
-                } label: {
-                    Text(m.rawValue).font(.system(size: 12, weight: range == m ? .medium : .regular))
-                        .foregroundStyle(range == m ? Theme.paper : Theme.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .background {
-                            if range == m {
-                                Capsule().fill(Theme.ink).matchedGeometryEffect(id: "hero-mode", in: heroPick)
-                            }
-                        }
-                }.buttonStyle(PressStyle())
+                }
+                .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+            }
+            Text(dollars(spent)).font(.geist(size: 46, weight: .light)).tracking(-2).monospacedDigit()
+                .foregroundStyle(Theme.title).contentTransition(.numericText())
+            if let before {
+                let d = before - spent
+                Text(d >= 0 ? "\(dollars(d)) less than the 30 days before" : "\(dollars(-d)) more than the 30 days before")
+                    .font(.geist(size: 13)).foregroundStyle(d >= 0 ? Theme.secondary : Theme.accent)
+            }
+            SpendChart(now: split.now, before: split.before).frame(height: 144).padding(.top, 8)
+            HStack {
+                Text(axisDay(-29)); Spacer(); Text(axisDay(-15)); Spacer(); Text("today")
+            }
+            .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.top, -2)
+        }
+        .padding(.horizontal, 2).padding(.top, 6).padding(.bottom, 4)
+    }
+
+    private func axisDay(_ off: Int) -> String {
+        let f = DateFormatter(); f.dateFormat = "MMM d"
+        return f.string(from: Calendar.current.date(byAdding: .day, value: off, to: Date()) ?? Date()).lowercased()
+    }
+
+    private func bills(_ r: Recurring) -> some View {
+        let next = r.items.filter { daysLeft($0.nextDate) <= 31 }.sorted { $0.nextDate < $1.nextDate }
+        return VStack(alignment: .leading, spacing: 0) {
+            cardHead("coming up", "\(next.count) bill\(next.count == 1 ? "" : "s") · \(dollarsAndCents(next.map(\.amountCents).reduce(0, +)))").frame(minHeight: 40)
+            ForEach(Array(next.enumerated()), id: \.element.id) { i, b in
+                let n = daysLeft(b.nextDate)
+                ListRow(first: i == 0) {
+                    Tile(merchant: b.merchant, symbol: categoryIcon(b.category))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(b.merchant.lowercased()).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                        Text(n <= 3 ? (n == 0 ? "today" : "in \(n) day\(n == 1 ? "" : "s")") : shortDue(b.nextDate))
+                            .font(.geist(size: 12)).foregroundStyle(n <= 3 ? Theme.accent : Theme.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                    Text(dollarsAndCents(b.amountCents)).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
+                }
             }
         }
-        .padding(2).glass(Capsule())
-    }
-
-    /// AppState keeps `daily` re-anchored to whichever window was last requested (7 or 31 days),
-    /// so 7D/1M read it straight; the month ranges slice the already-loaded `months` history.
-    /// Reads chartRange, not range: see chartRange's comment.
-    private func heroPoints(_ s: MoneySummary) -> [TrendPoint] {
-        switch chartRange {
-        case .d7, .m1:
-            return s.daily.map { TrendPoint(id: $0.date, date: plainDate($0.date) ?? Date(), cents: $0.cumulativeSpendCents) }
-        case .m3, .y1, .all:
-            let months = s.months.suffix(chartRange.monthCount ?? s.months.count)
-            return months.map { TrendPoint(id: $0.month, date: plainDate($0.month) ?? Date(), cents: $0.spendCents) }
-        }
-    }
-
-    private func rangeSpendCents(_ s: MoneySummary) -> Int {
-        switch range {
-        case .d7, .m1:
-            return s.daily.last?.cumulativeSpendCents ?? 0
-        case .m3, .y1, .all:
-            return s.months.suffix(range.monthCount ?? s.months.count).reduce(0) { $0 + $1.spendCents }
-        }
-    }
-
-    /// White down to darker grays; "other" always takes the darkest.
-    private func donutGray(_ i: Int, _ c: CategorySpend) -> Color {
-        let ramp: [Color] = [Theme.ink, Theme.gray(0.78), Theme.gray(0.6), Theme.gray(0.46), Theme.gray(0.34)]
-        return c.category == "OTHER" ? Theme.gray(0.24) : ramp[i % ramp.count]
+        .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 
     private func categories(_ s: MoneySummary) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionLabel(range.categoryLabel)
-            if s.categories.isEmpty {
-                Text("nothing spent yet.").font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
-            } else {
-                let buckets = Array(topCategoriesWithOther(s.categories).enumerated())
-                HStack(alignment: .center, spacing: 18) {
-                    DonutChart(buckets: buckets, colorFor: donutGray)
-                        .frame(width: 96, height: 96)
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(buckets, id: \.offset) { i, c in
-                            HStack {
-                                Circle().fill(donutGray(i, c)).frame(width: 7, height: 7)
-                                Text(categoryLabel(c.category)).font(.system(size: 13.5)).foregroundStyle(Theme.title)
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(dollars(c.spendCents)).font(.system(size: 13.5)).monospacedDigit().foregroundStyle(Theme.title)
-                            }
-                        }
+        let cats = s.categories.sorted { $0.spendCents > $1.spendCents }.prefix(6)
+        let total = s.categories.map(\.spendCents).reduce(0, +), top = max(cats.first?.spendCents ?? 1, 1)
+        return VStack(alignment: .leading, spacing: 0) {
+            cardHead("where it went", dollars(total)).frame(minHeight: 40)
+            if cats.isEmpty {
+                Text("nothing spent yet.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.bottom, 10)
+            }
+            ForEach(Array(cats.enumerated()), id: \.element.id) { i, c in
+                ListRow(first: i == 0) {
+                    Tile(symbol: categoryIcon(c.category))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(categoryLabel(c.category)).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                        Bar(fraction: Double(c.spendCents) / Double(top), strong: true, height: 3)
                     }
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(dollars(c.spendCents)).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
+                        Text("\(Int((Double(c.spendCents) / Double(max(total, 1)) * 100).rounded()))%").font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                    }
+                    .frame(minWidth: 60, alignment: .trailing)
                 }
             }
         }
-    }
-
-    private var goals: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            sectionLabel("budget goals")
-            if state.budgets.isEmpty {
-                Text("no goals yet. add a monthly limit for all spending or for one category.")
-                    .font(.system(size: 14)).foregroundStyle(Theme.secondary)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 20) {
-                    ForEach(state.budgets) { g in
-                        let p = goalProgress(spent: g.spentCents, limit: g.limitCents)
-                        Button { editing = g } label: { RingGauge(fraction: p.fraction, label: categoryLabel(g.category)) }
-                            .buttonStyle(PressStyle())
-                    }
-                    Button { adding = true } label: {
-                        VStack(spacing: 6) {
-                            ZStack {
-                                Circle().stroke(Theme.raised, lineWidth: 8).frame(width: 78, height: 78)
-                                Image(systemName: "plus").font(.system(size: 18)).foregroundStyle(Theme.secondary)
-                            }
-                            Text("add goal").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                        }
-                    }.buttonStyle(PressStyle())
-                }
-                .padding(.horizontal, 2).padding(.vertical, 4)
-            }
-        }
+        .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 }
 
-/// A thin bar, white on a dark track. No color: "over" is said in words.
+/// Cumulative spend, edge to edge: this period as a filled line, the one before dashed under it.
+struct SpendChart: View {
+    let now: [Int]
+    let before: [Int]
+    @State private var drawn: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height - 12
+            let top = Double(max((now + before).max() ?? 1, 1)) * 1.06
+            let span = max(max(now.count, before.count) - 1, 1)
+            let pt = { (i: Int, v: Int) in CGPoint(x: w * CGFloat(i) / CGFloat(span), y: 6 + h - h * CGFloat(Double(v) / top)) }
+            let line = { (xs: [Int]) -> Path in
+                var p = Path()
+                for (i, v) in xs.enumerated() { i == 0 ? p.move(to: pt(i, v)) : p.addLine(to: pt(i, v)) }
+                return p
+            }
+            ZStack(alignment: .topLeading) {
+                Path { p in p.move(to: CGPoint(x: 0, y: 6 + h)); p.addLine(to: CGPoint(x: w, y: 6 + h)) }.stroke(Theme.hair, lineWidth: 1)
+                line(before).stroke(Theme.tertiary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 4]))
+                if now.count > 1 {
+                    var fill = line(now)
+                    let _ = fill.addLine(to: pt(now.count - 1, 0)); let _ = fill.addLine(to: pt(0, 0))
+                    fill.fill(LinearGradient(colors: [Theme.title.opacity(0.14), Theme.title.opacity(0)], startPoint: .top, endPoint: .bottom))
+                        .opacity(Double(drawn))
+                    line(now).trim(from: 0, to: drawn).stroke(Theme.title, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    let end = pt(now.count - 1, now.last ?? 0)
+                    Circle().fill(Theme.title).overlay(Circle().stroke(Theme.bg, lineWidth: 2.5)).frame(width: 9, height: 9)
+                        .position(end).opacity(Double(drawn))
+                }
+            }
+        }
+        .accessibilityElement().accessibilityLabel("cumulative spending, last 30 days against the 30 before")
+        .onAppear { withAnimation(.easeOut(duration: 1.4)) { drawn = 1 } }
+    }
+}
+
+struct Line: Shape {
+    func path(in r: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)) } }
+}
+
+/// A 4 point bar on the track, with an optional tick (where you should be by now).
 struct Bar: View {
     let fraction: Double
     let strong: Bool
+    var tint: Color?
+    var tick: Double?
+    var height: CGFloat = 4
     @State private var shown = false
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.raised)
-                Capsule().fill(strong ? Theme.ink : Theme.secondary)
-                    .frame(width: max(4, geo.size.width * (shown ? fraction : 0)))
-            }
-        }
-        .frame(height: 6)
-        .animation(Theme.spring, value: fraction)
-        .onAppear { withAnimation(Theme.spring.delay(0.1)) { shown = true } }
-    }
-}
-
-struct RingGauge: View {
-    let fraction: Double
-    let label: String
-    @State private var shown = false
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().stroke(Theme.raised, lineWidth: 8)
-                Circle().trim(from: 0, to: shown ? min(fraction, 1) : 0)
-                    .stroke(Theme.ink, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 15)).monospacedDigit().foregroundStyle(Theme.title)
-            }
-            .frame(width: 78, height: 78)
-            Text(label).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1).frame(maxWidth: 90)
-        }
-        .animation(Theme.spring, value: fraction)
-        .onAppear { withAnimation(Theme.spring.delay(0.1)) { shown = true } }
-    }
-}
-
-/// Hand-drawn, not Swift Charts: 6 separate fixes in a row (y-domain, chart identity,
-/// data-readiness gating, explicit axis ticks, dropping chartXScale, removing all animation)
-/// each addressed something real and verified, none stopped a crash inside Charts' own closed
-/// source internals (confirmed via register dump: NaN already present several frames before it
-/// reaches Charts' own axis-tick code, further than is practical to keep tracing blind). Doing
-/// the arithmetic here instead means there is no framework left that can mishandle it.
-///
-/// Hand-drawn for the same reason as TrendLineChart: this screen's category donut was the only
-/// remaining Swift Charts usage after that fix, and the crash persisted at the identical address
-/// once the category breakdown started following the range picker too (a 7-day slice produces
-/// a different category mix than "this month" always did before).
-struct DonutChart: View {
-    let buckets: [(offset: Int, element: CategorySpend)]
-    let colorFor: (Int, CategorySpend) -> Color
-
-    var body: some View {
-        Canvas { context, size in
-            let total = max(buckets.reduce(0.0) { $0 + Double($1.element.spendCents) }, 1)
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let outerRadius = min(size.width, size.height) / 2
-            let innerRadius = outerRadius * 0.65
-            var startDeg = -90.0
-            for (i, c) in buckets {
-                let sweep = Double(c.spendCents) / total * 360
-                let endDeg = startDeg + sweep
-                let inset = min(1.5, sweep * 0.3)
-                let a0 = startDeg + inset / 2, a1 = endDeg - inset / 2
-                if a1 > a0 {
-                    var path = Path()
-                    path.addArc(center: center, radius: outerRadius, startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
-                    path.addArc(center: center, radius: innerRadius, startAngle: .degrees(a1), endAngle: .degrees(a0), clockwise: true)
-                    path.closeSubpath()
-                    context.fill(path, with: .color(colorFor(i, c)))
-                }
-                startDeg = endDeg
-            }
-        }
-    }
-}
-
-struct TrendLineChart: View {
-    let points: [TrendPoint]
-    let monthly: Bool
-
-    private var yUpperBound: Double {
-        let maxCents = points.map(\.cents).max() ?? 0
-        return max(Double(maxCents) / 100, 1)
-    }
-
-    /// Start of the x-axis and its span in seconds, floored at 1 so a division by it can never
-    /// be zero or negative, regardless of how many points there are or how close together.
-    private var xSpan: (start: Date, seconds: Double)? {
-        guard let first = points.first?.date, let last = points.last?.date else { return nil }
-        return (first, max(last.timeIntervalSince(first), 1))
-    }
-
-    /// Roughly 4 evenly spaced labels, always ending on the last point.
-    private var tickIndices: [Int] {
-        guard points.count > 1 else { return Array(points.indices) }
-        let desired = min(4, points.count)
-        let step = max(1, (points.count - 1) / (desired - 1))
-        var picked = Array(stride(from: 0, to: points.count, by: step))
-        if picked.last != points.count - 1 { picked.append(points.count - 1) }
-        return picked
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            if let xSpan, points.count > 0 {
-                let w = max(geo.size.width - 34 - 16, 1)  // room for y-labels and trailing edge
-                let h = max(geo.size.height - 20, 1)      // room for x-labels at the bottom
-                let xs = points.map { w * ($0.date.timeIntervalSince(xSpan.start) / xSpan.seconds) }
-                let ys = points.map { h * (1 - (Double($0.cents) / 100) / yUpperBound) }
-
-                ZStack(alignment: .topLeading) {
-                    ForEach([0.0, 1.0 / 3, 2.0 / 3, 1.0], id: \.self) { frac in
-                        Path { p in p.move(to: CGPoint(x: 34, y: h * frac)); p.addLine(to: CGPoint(x: 34 + w, y: h * frac)) }
-                            .stroke(Theme.line, lineWidth: 0.5)
-                        Text(yLabel(for: frac)).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-                            .position(x: 14, y: max(6, min(h - 6, h * frac)))
-                    }
-                    Path { p in
-                        guard let fx = xs.first else { return }
-                        p.move(to: CGPoint(x: 34 + fx, y: h))
-                        for (x, y) in zip(xs, ys) { p.addLine(to: CGPoint(x: 34 + x, y: y)) }
-                        p.addLine(to: CGPoint(x: 34 + xs.last!, y: h))
-                        p.closeSubpath()
-                    }
-                    .fill(LinearGradient(colors: [Theme.ink.opacity(0.3), Theme.ink.opacity(0)], startPoint: .top, endPoint: .bottom))
-                    Path { p in
-                        guard let fx = xs.first, let fy = ys.first else { return }
-                        p.move(to: CGPoint(x: 34 + fx, y: fy))
-                        for (x, y) in zip(xs, ys).dropFirst() { p.addLine(to: CGPoint(x: 34 + x, y: y)) }
-                    }
-                    .stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                    ForEach(tickIndices, id: \.self) { i in
-                        Text(xLabel(for: points[i].date)).font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                            .fixedSize()
-                            .position(x: min(max(34 + xs[i], 34), geo.size.width - 14), y: h + 10)
-                    }
+                Capsule().fill(Theme.track)
+                Capsule().fill(tint ?? (strong ? Theme.goal : Theme.goal2))
+                    .frame(width: geo.size.width * (shown ? min(max(fraction, 0), 1) : 0))
+                if let tick {
+                    Rectangle().fill(Theme.accent).frame(width: 1.5).offset(x: geo.size.width * min(max(tick, 0), 1))
                 }
             }
+            .clipShape(Capsule())
         }
-        .frame(height: 120)
-    }
-
-    private func yLabel(for frac: Double) -> String {
-        let v = yUpperBound * (1 - frac)
-        return v >= 1000 ? "\(Int(v / 1000))k" : "\(Int(v))"
-    }
-
-    private func xLabel(for date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = monthly ? "MMM yy" : "MMM d"
-        return f.string(from: date)
+        .frame(height: height)
+        .animation(.easeOut(duration: 1.1), value: fraction)
+        .onAppear { withAnimation(.easeOut(duration: 1.1).delay(0.1)) { shown = true } }
     }
 }
+
+
+
 
 struct BudgetSheet: View {
     @EnvironmentObject var state: AppState
@@ -484,7 +248,7 @@ struct BudgetSheet: View {
                 Text(categoryLabel(existing!.category)).font(.system(size: 18)).foregroundStyle(Theme.body)
             }
             sectionLabel("limit per month, in dollars")
-            TextField("500", text: $amount).font(.system(size: 22)).foregroundStyle(Theme.title)
+            TextField("500", text: $amount).font(.geist(size: 22)).foregroundStyle(Theme.title)
                 #if os(iOS)
                 .keyboardType(.numberPad)
                 #endif
@@ -523,9 +287,9 @@ struct BanksView: View {
                 ForEach(Array(groupBanks(accts).enumerated()), id: \.element.bank) { i, g in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(g.bank.lowercased()).font(.system(size: 17)).foregroundStyle(Theme.title)
+                            Text(g.bank.lowercased()).font(.geist(size: 17)).foregroundStyle(Theme.title)
                             Spacer()
-                            Text(dollars(g.totalCents)).font(.system(size: 17)).monospacedDigit().foregroundStyle(Theme.title)
+                            Text(dollars(g.totalCents)).font(.geist(size: 17)).monospacedDigit().foregroundStyle(Theme.title)
                         }.padding(.bottom, 4)
                         ForEach(g.accounts) { a in row(a) }
                     }
@@ -534,7 +298,7 @@ struct BanksView: View {
                     .reveal(i + 1)
                 }
             } else {
-                Text("no bank connected yet.").font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                Text("no bank connected yet.").font(.geist(size: 14.5)).foregroundStyle(Theme.secondary)
             }
         }
     }
@@ -547,7 +311,7 @@ struct BanksView: View {
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 sectionLabel("net worth")
-                Text(dollars(h.netCents)).font(.system(size: 34, weight: .light)).monospacedDigit()
+                Text(dollars(h.netCents)).font(.geist(size: 34, weight: .light)).monospacedDigit()
                     .foregroundStyle(Theme.title).contentTransition(.numericText())
             }
             ShareBar(fractions: parts.map(\.2), colors: Self.shades)
@@ -555,7 +319,7 @@ struct BanksView: View {
                 ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
                     HStack(spacing: 5) {
                         Circle().fill(Self.shades[i]).frame(width: 7, height: 7)
-                        Text("\(p.0) \(dollars(p.1))").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.secondary)
+                        Text("\(p.0) \(dollars(p.1))").font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.secondary)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }.frame(maxWidth: .infinity, alignment: i == 0 ? .leading : (i == 2 ? .trailing : .center))
                 }
@@ -572,21 +336,21 @@ struct BanksView: View {
 
     private func owed(_ label: String, _ cents: Int) -> some View {
         HStack {
-            Text(label).font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
+            Text(label).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
             Spacer()
-            Text(dollars(-cents)).font(.system(size: 13.5)).monospacedDigit().foregroundStyle(Theme.title)
+            Text(dollars(-cents)).font(.geist(size: 13.5)).monospacedDigit().foregroundStyle(Theme.title)
         }
     }
 
     private func row(_ a: BankAccountInfo) -> some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(a.nickname.lowercased()).font(.system(size: 15)).foregroundStyle(a.enabled ? Theme.title : Theme.tertiary)
+                Text(a.nickname.lowercased()).font(.geist(size: 15)).foregroundStyle(a.enabled ? Theme.title : Theme.tertiary)
                 Text("\(accountKindLabel(a)) · \(a.mask)" + (isOwed(a) ? " · owed" : ""))
-                    .font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
+                    .font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
             }
             Spacer()
-            Text(a.balanceCents.map(dollars) ?? "-").font(.system(size: 15)).monospacedDigit().foregroundStyle(a.enabled ? Theme.title : Theme.tertiary)
+            Text(a.balanceCents.map(dollars) ?? "-").font(.geist(size: 15)).monospacedDigit().foregroundStyle(a.enabled ? Theme.title : Theme.tertiary)
             Toggle("", isOn: Binding(get: { a.enabled }, set: { v in Task { await state.setAccount(a.id, enabled: v) } }))
                 .labelsHidden().tint(Theme.toggle).frame(width: 52)
         }.frame(minHeight: 44)
@@ -618,183 +382,75 @@ struct ShareBar: View {
     }
 }
 
-/// A category's symbol in a dark round chip.
-struct CategoryIcon: View {
-    let category: String?
-    var body: some View {
-        Image(systemName: categoryIcon(category)).font(.system(size: 14)).foregroundStyle(Theme.body)
-            .frame(width: 36, height: 36)
-            .background(Circle().fill(Theme.raised))
-            .overlay(Circle().strokeBorder(Theme.line, lineWidth: 0.8))
-            .accessibilityHidden(true)
-    }
-}
 
 // MARK: activity (the plain transaction list)
 
 struct ActivityView: View {
     @EnvironmentObject var state: AppState
+    @State private var bank: String?
     @State private var showBanks = false
-    @State private var filter: ActivityFilter = .all
-    @State private var day: String?
+
+    private var banks: [String] {
+        var seen: [String] = []
+        for t in state.page?.transactions ?? [] where !seen.contains(t.bank) { seen.append(t.bank) }
+        return seen
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            if let s = state.summary, !s.daily.isEmpty {
-                SpendCalendar(daily: s.daily, monthCents: s.thisMonth.spendCents, selected: $day).reveal(0)
-            }
-            if let r = state.recurring, !r.items.isEmpty { recurringRow(r).reveal(1) }
+        VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    if let d = day {
-                        Button { withAnimation(Theme.spring) { day = nil } } label: {
-                            chip(shortDay(d), on: true, icon: "xmark")
-                        }.buttonStyle(PressStyle()).accessibilityLabel("show every day")
-                    }
-                    ForEach(ActivityFilter.allCases) { f in
-                        Button { withAnimation(Theme.spring) { filter = f } } label: { chip(f.rawValue, on: filter == f) }
-                            .buttonStyle(PressStyle())
-                    }
-                    Button { showBanks = true } label: { chip(state.banks?.chip ?? "banks: all", on: false) }
-                        .buttonStyle(PressStyle())
+                HStack(spacing: 6) {
+                    chip("all banks", on: bank == nil) { bank = nil }
+                    ForEach(banks, id: \.self) { b in chip(b.lowercased(), on: bank == b) { bank = b } }
+                    chip("manage", on: false) { showBanks = true }
                 }
             }
-            .sensoryFeedback(.selection, trigger: filter)
-            if let note = state.page?.note { Text(note).font(.system(size: 12.5)).foregroundStyle(Theme.secondary) }
+            .sensoryFeedback(.selection, trigger: bank)
+            if let note = state.page?.note { Text(note).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             if let page = state.page {
-                let shown = filterTxns(page.transactions, filter: filter, day: day)
-                if shown.isEmpty {
-                    Text(day == nil ? "nothing here yet." : "nothing on \(shortDay(day!)).")
-                        .font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
-                }
-                ForEach(groupByDay(shown, now: Date()), id: \.heading) { g in
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            sectionLabel(g.heading)
-                            Spacer()
-                            Text(dollarsAndCents(netCents(g.items), signed: true)).font(.system(size: 12.5)).monospacedDigit()
-                                .foregroundStyle(Theme.secondary)
-                        }
-                        ForEach(g.items) { t in
-                            HStack(alignment: .center, spacing: 12) {
-                                CategoryIcon(category: t.category)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(t.merchant).font(.system(size: 16)).foregroundStyle(Theme.title).lineLimit(1)
-                                    Text(subline(t)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(1)
+                let shown = page.transactions.filter { bank == nil || $0.bank == bank }
+                if shown.isEmpty { Text("nothing here yet.").font(.geist(size: 13)).foregroundStyle(Theme.secondary) }
+                ForEach(Array(groupByDay(shown, now: Date()).enumerated()), id: \.element.heading) { i, g in
+                    VStack(alignment: .leading, spacing: 0) {
+                        sectionLabel(g.heading).frame(minHeight: 36)
+                        ForEach(Array(g.items.enumerated()), id: \.element.id) { j, t in
+                            ListRow(first: j == 0) {
+                                Tile(merchant: t.merchant, symbol: categoryIcon(t.category))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(t.merchant.lowercased()).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                                    Text(subline(t)).font(.geist(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
                                 }
-                                Spacer()
-                                Text(t.amount).font(.system(size: 16)).monospacedDigit().foregroundStyle(Theme.title)
+                                Spacer(minLength: 0)
+                                Text(amount(t)).font(.geist(size: 15.5, weight: t.direction == "in" ? .medium : .regular)).monospacedDigit()
+                                    .foregroundStyle(Theme.title)
                             }
                         }
                     }
+                    .card(padding: EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .reveal(i)
                 }
             } else {
-                Text(state.waitingText).font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary)
             }
         }
         .sheet(isPresented: $showBanks) { BanksSheet().environmentObject(state) }
     }
 
-    private func recurringRow(_ r: Recurring) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                sectionLabel("recurring")
-                Spacer()
-                Text("\(dollars(r.monthlyCents)) / mo").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.secondary)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(r.items) { item in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 10) {
-                                Text(item.merchant.lowercased()).font(.system(size: 12.5)).foregroundStyle(Theme.title).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Image(systemName: categoryIcon(item.category)).font(.system(size: 10.5)).foregroundStyle(Theme.tertiary)
-                            }
-                            Text(dollars(item.amountCents)).font(.system(size: 15, weight: .light)).monospacedDigit().foregroundStyle(Theme.title)
-                            Text(item.paidThisMonth ? "paid \(shortDay(item.lastDate))" : "due \(shortDay(item.nextDate))")
-                                .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .frame(minWidth: 96, alignment: .leading)
-                        .glass(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                }
-                .padding(.vertical, 1)
-            }
-        }
+    private func chip(_ text: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button { withAnimation(Theme.spring) { tap() } } label: { Chip(text: text).opacity(on ? 1 : 0.6) }
+            .buttonStyle(PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func chip(_ text: String, on: Bool, icon: String? = nil) -> some View {
-        HStack(spacing: 5) {
-            Text(text)
-            if let icon { Image(systemName: icon).font(.system(size: 10, weight: .semibold)) }
-        }
-        .font(.system(size: 13, weight: on ? .medium : .regular))
-        .foregroundStyle(on ? Theme.paper : Theme.body)
-        .padding(.horizontal, 14).frame(minHeight: 36)
-        .background { if on { Capsule().fill(Theme.ink) } }
-        .overlay { if !on { Capsule().strokeBorder(Theme.gray(0.18), lineWidth: 1) } }
-        .frame(minHeight: 44)
+    private func amount(_ t: Txn) -> String {
+        let a = t.amount.hasPrefix("+") ? String(t.amount.dropFirst()) : t.amount
+        return (t.direction == "in" ? "+$" : "$") + a
     }
 
     private func subline(_ t: Txn) -> String {
-        var parts: [String] = []
+        var parts = [t.bank.lowercased()]
         if let c = t.category { parts.append(categoryLabel(c)) }
-        parts.append(t.bank)
         if t.pending { parts.append("pending") }
         return parts.joined(separator: " · ")
-    }
-}
-
-/// This month as a monday first grid, each day shaded by what was spent. Tap a day to show only it.
-struct SpendCalendar: View {
-    let daily: [DailyPoint]
-    let monthCents: Int
-    @Binding var selected: String?
-
-    private let cols = Array(repeating: GridItem(.flexible(), spacing: 5), count: 7)
-
-    var body: some View {
-        let days = dailySpend(daily)
-        let top = max(days.map(\.cents).max() ?? 0, 1)
-        let biggest = days.max { $0.cents < $1.cents }
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                sectionLabel("spending by day")
-                Spacer()
-                Text(dollars(monthCents)).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.secondary)
-            }
-            LazyVGrid(columns: cols, spacing: 5) {
-                ForEach(Array(["m", "t", "w", "t", "f", "s", "s"].enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-                }
-                ForEach(0..<leadingBlanks(daily[0].date), id: \.self) { _ in Color.clear.frame(height: 1) }
-                ForEach(days, id: \.date) { d in
-                    let x = Double(d.cents) / Double(top)
-                    let on = selected == d.date
-                    Button {
-                        withAnimation(Theme.spring) { selected = on ? nil : d.date }
-                    } label: {
-                        Text("\(Int(d.date.suffix(2)) ?? 0)").font(.system(size: 11)).monospacedDigit()
-                            .foregroundStyle(x > 0.5 ? Theme.paper : (on ? Theme.title : Theme.secondary))
-                            .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.ink.opacity(x * 0.85)))
-                            .overlay {
-                                if on { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.ink, lineWidth: 1.5) }
-                            }
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("\(shortDay(d.date)), \(dollars(d.cents))")
-                }
-            }
-            if let b = biggest, b.cents > 0 {
-                Text("biggest day: \(shortDay(b.date)), \(dollars(b.cents))").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-            }
-        }
-        .padding(18)
-        .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .sensoryFeedback(.selection, trigger: selected)
     }
 }
 
@@ -804,17 +460,19 @@ struct BanksSheet: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 18) {
             sheetTitle("Banks")
+            BanksView()
+            sectionLabel("count in totals")
             if let accts = state.banks?.accounts, !accts.isEmpty {
                 ForEach(accts) { a in
                     Toggle(isOn: Binding(get: { a.enabled }, set: { v in Task { await state.setAccount(a.id, enabled: v) } })) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(a.nickname.lowercased()).font(.system(size: 16)).foregroundStyle(Theme.title)
-                            Text("\(a.bank) · \(a.mask)").font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
+                            Text(a.nickname.lowercased()).font(.geist(size: 16)).foregroundStyle(Theme.title)
+                            Text("\(a.bank) · \(a.mask)").font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
                         }
                     }.tint(Theme.toggle).frame(minHeight: 44)
                 }
             } else {
-                Text("no bank connected yet.").font(.system(size: 14.5)).foregroundStyle(Theme.secondary)
+                Text("no bank connected yet.").font(.geist(size: 14.5)).foregroundStyle(Theme.secondary)
             }
         }
         .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
@@ -836,18 +494,6 @@ private func daysLeft(_ due: String) -> Int {
     return max(cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: d).day ?? 0, 0)
 }
 
-/// "2026" for a year end, "spring" or "summer" for those seasons, else the short month.
-private func seasonLabel(_ due: String) -> String {
-    guard let d = dueDate(due) else { return due }
-    let c = Calendar.current.dateComponents([.year, .month], from: d)
-    switch c.month ?? 0 {
-    case 12: return String(c.year ?? 0)
-    case 3...6: return "spring"
-    case 7...9: return "summer"
-    default:
-        let f = DateFormatter(); f.dateFormat = "MMM"; return f.string(from: d).lowercased()
-    }
-}
 
 private func shortDue(_ due: String) -> String {
     guard let d = dueDate(due) else { return due }
@@ -855,62 +501,17 @@ private func shortDue(_ due: String) -> String {
     return f.string(from: d).lowercased()
 }
 
-private func compact(_ cents: Int) -> String {
-    cents >= 100_000_00 && cents % 100_000 == 0 ? "$\(cents / 100_000)k" : dollars(cents)
-}
-
-/// The stretch goal: big number, bar with a tick at the floor, days left. Used on the dashboard too.
-struct StretchCard: View {
-    let goal: MoneyGoal
-    var link = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            sectionLabel("stretch · provide value worth the number")
-            HStack(alignment: .firstTextBaseline) {
-                (Text(dollars(goal.currentCents)).font(.system(size: link ? 24 : 34, weight: link ? .regular : .light))
-                    .foregroundColor(Theme.title)
-                    + Text(" / \(dollars(goal.targetCents))").font(.system(size: link ? 13 : 14)).foregroundColor(Theme.body))
-                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                Spacer()
-                if link { Text("goals →").font(.system(size: 13)).foregroundStyle(Theme.title) }
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Bar(fraction: goal.fraction, strong: true)
-                    if let f = goal.floorCents, goal.targetCents > 0 {
-                        Rectangle().fill(Theme.secondary).frame(width: 1.4, height: 12)
-                            .offset(x: geo.size.width * Double(f) / Double(goal.targetCents))
-                    }
-                }
-            }.frame(height: 12).padding(.top, 4)
-            HStack {
-                if let f = goal.floorCents { Text("floor \(compact(f))") }
-                Spacer()
-                Text("\(daysLeft(goal.due)) days left")
-            }.font(.system(size: 12)).foregroundStyle(Theme.body)
-        }
-        .padding(link ? 18 : 0)
-        .background { if link { RoundedRectangle(cornerRadius: 22).fill(Theme.ink.opacity(0.05)) } }
-        .overlay { if link { RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.ink.opacity(0.09)) } }
-        .accessibilityElement(children: .combine)
-    }
-}
 
 struct GoalsView: View {
     @EnvironmentObject var state: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var season = 0
     @State private var editing: BudgetGoal?
     @State private var adding = false
-    @Namespace private var pick
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: 8) {
             if let t = total { gauge(t).reveal(0) }
-            budget.reveal(1)
-            if let s = state.moneyGoals?.stretch { StretchCard(goal: s).reveal(2) }
-            goals.reveal(3)
+            budgets.reveal(1)
+            savings.reveal(2)
         }
         .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: cats).environmentObject(state) }
         .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: cats).environmentObject(state) }
@@ -927,116 +528,115 @@ struct GoalsView: View {
 
     private func gauge(_ t: BudgetGoal) -> some View {
         let left = t.limitCents - t.spentCents
-        let spent = Double(t.spentCents) / Double(max(t.limitCents, 1))
-        let month: String = { let f = DateFormatter(); f.dateFormat = "MMMM"; return f.string(from: Date()).lowercased() }()
-        return VStack(spacing: 4) {
+        let cal = Calendar.current
+        let days = (cal.range(of: .day, in: .month, for: Date())?.count ?? 30) - cal.component(.day, from: Date()) + 1
+        return VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
-                ArcGauge(fraction: spent, over: left < 0)
+                ArcGauge(fraction: Double(t.spentCents) / Double(max(t.limitCents, 1)), over: left < 0).frame(width: 230, height: 120)
                 VStack(spacing: 2) {
-                    Text(dollars(abs(left))).font(.system(size: 40, weight: .light)).tracking(-1).monospacedDigit()
+                    Text(dollars(abs(left))).font(.geist(size: 36)).tracking(-1).monospacedDigit()
                         .foregroundStyle(left < 0 ? Theme.accent : Theme.title).contentTransition(.numericText())
-                    Text(left < 0 ? "over budget in \(month)" : "left to spend in \(month)").font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
+                    Text(left < 0 ? "over budget in \(monthName())" : "left to spend in \(monthName())").font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
                 }
+                .padding(.bottom, 4)
             }
-            Text("\(dollars(t.spentCents)) of \(dollars(t.limitCents)) spent").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
+            HStack {
+                Text("\(dollars(t.spentCents)) of \(dollars(t.limitCents)) spent")
+                Spacer()
+                Text("\(days) day\(days == 1 ? "" : "s") left" + (left > 0 ? " · about \(dollars(left / max(days, 1))) a day" : ""))
+            }
+            .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary).padding(.top, 18)
         }
         .frame(maxWidth: .infinity)
+        .card(padding: EdgeInsets(top: 20, leading: 16, bottom: 14, trailing: 16))
         .accessibilityElement(children: .combine)
     }
 
-    private var budget: some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private var budgets: some View {
+        let rows = state.budgets.filter { $0.category != "TOTAL" }
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 sectionLabel("budgets")
                 Spacer()
-                Button { adding = true } label: { Text("+ add").font(.system(size: 13)).foregroundStyle(Theme.title).frame(minHeight: 44) }
+                Button { adding = true } label: { Text("+ add").font(.geist(size: 12)).foregroundStyle(Theme.tertiary).frame(minHeight: 40) }
                     .buttonStyle(PressStyle())
             }
-            if state.budgets.isEmpty {
-                Text("no budget yet.").font(.system(size: 14)).foregroundStyle(Theme.secondary)
-            }
-            ForEach(state.budgets.filter { $0.category != "TOTAL" }) { g in
+            if rows.isEmpty { Text("no budget yet.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.bottom, 10) }
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, g in
                 let left = g.limitCents - g.spentCents
                 Button { editing = g } label: {
-                    HStack(spacing: 14) {
-                        CategoryIcon(category: g.category)
+                    ListRow(first: i == 0) {
+                        Tile(symbol: categoryIcon(g.category))
                         VStack(alignment: .leading, spacing: 7) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(categoryLabel(g.category)).font(.system(size: 15)).foregroundStyle(Theme.title).lineLimit(1)
-                                Spacer()
-                                Text(left >= 0 ? "\(dollars(left)) left" : "\(dollars(-left)) over").font(.system(size: 14)).monospacedDigit()
-                                    .foregroundStyle(left >= 0 ? Theme.title : Theme.accent)
-                            }
-                            Bar(fraction: min(Double(g.spentCents) / Double(max(g.limitCents, 1)), 1), strong: left >= 0)
-                            Text("\(dollars(g.spentCents)) of \(dollars(g.limitCents))").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                            Text(categoryLabel(g.category)).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                            Bar(fraction: Double(g.spentCents) / Double(max(g.limitCents, 1)), strong: true, tint: left < 0 ? Theme.accent : nil)
                         }
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(left >= 0 ? "\(dollars(left)) left" : "\(dollars(-left)) over").font(.geist(size: 15.5)).monospacedDigit()
+                                .foregroundStyle(left >= 0 ? Theme.title : Theme.accent)
+                            Text("of \(dollars(g.limitCents))").font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                        }
+                        .frame(minWidth: 70, alignment: .trailing)
                     }
-                    .padding(.vertical, 10).contentShape(Rectangle())
-                }.buttonStyle(PressStyle())
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
             }
         }
+        .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 
-    private var goals: some View {
-        let seasons = state.moneyGoals?.seasons ?? []
-        let i = min(season, max(seasons.count - 1, 0))
-        return VStack(alignment: .leading, spacing: 14) {
-            sectionLabel("goals")
-            if seasons.isEmpty {
-                Text("no goals yet.").font(.system(size: 14)).foregroundStyle(Theme.secondary)
-            } else {
-                HStack(spacing: 2) {
-                    ForEach(Array(seasons.enumerated()), id: \.element.id) { n, s in
-                        Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { season = n } } label: {
-                            Text(seasonLabel(s.due)).font(.system(size: 13, weight: i == n ? .medium : .regular))
-                                .foregroundStyle(i == n ? Theme.paper : Theme.secondary)
-                                .frame(maxWidth: .infinity, minHeight: 36)
-                                .background {
-                                    if i == n {
-                                        Capsule().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.84)], startPoint: .top, endPoint: .bottom))
-                                            .matchedGeometryEffect(id: "season", in: pick)
-                                    }
-                                }
-                        }.buttonStyle(PressStyle())
-                    }
-                }
-                .padding(4).glass(Capsule())
-                .sensoryFeedback(.selection, trigger: season)
-                Text("\(shortDue(seasons[i].due)) · \(daysLeft(seasons[i].due)) days left")
-                    .font(.system(size: 12)).foregroundStyle(Theme.body)
-                VStack(spacing: 0) {
-                    ForEach(seasons[i].goals) { g in row(g) }
-                }
-                .id(i).transition(.opacity)
-            }
+    private var savings: some View {
+        let goals = (state.moneyGoals?.stretch.map { [$0] } ?? []) + (state.moneyGoals?.seasons.flatMap(\.goals) ?? [])
+        let saved = goals.filter { $0.kind != "cards_owed" && $0.kind != "income_since" }.map(\.currentCents).reduce(0, +)
+        return VStack(alignment: .leading, spacing: 0) {
+            cardHead("savings goals", goals.isEmpty ? "" : "\(dollars(saved)) saved").frame(minHeight: 40)
+            if goals.isEmpty { Text("no goals yet.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.bottom, 10) }
+            ForEach(Array(goals.enumerated()), id: \.element.id) { i, g in ListRow(first: i == 0) { goalRow(g) }.padding(.vertical, 6) }
         }
+        .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 
-    private func row(_ g: MoneyGoal) -> some View {
+    @ViewBuilder
+    private func goalRow(_ g: MoneyGoal) -> some View {
         let cards = g.kind == "cards_owed"
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(g.name).font(.system(size: 16)).foregroundStyle(Theme.title)
-                Spacer()
-                Text(cards ? "\(dollars(g.currentCents)) owed" : "\(dollars(g.currentCents)) of \(dollars(g.targetCents))")
-                    .font(.system(size: 14)).monospacedDigit().foregroundStyle(Theme.title)
-            }
-            Bar(fraction: g.fraction, strong: true)
+        let pace = cards || g.met ? nil : goalPace(current: g.currentCents, target: g.targetCents, start: g.start.flatMap(dueDate), due: dueDate(g.due))
+        let behind = (pace?.underCents ?? 0) > 0
+        Tile(symbol: goalIcon(g))
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                if !g.met, !cards, let start = g.start.flatMap(dueDate), let due = dueDate(g.due) {
-                    let track = onTrack(fraction: g.fraction, elapsed: Date().timeIntervalSince(start) / max(due.timeIntervalSince(start), 1))
-                    Text(track ? "on track" : "behind").font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(track ? Theme.body : Theme.accent)
+                Text(g.name).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                if let pace {
+                    Text(pace.underCents > 0 ? "behind" : "on track").font(.geist(size: 11.5))
+                        .foregroundStyle(behind ? Theme.accent : Theme.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(track ? Theme.raised : Theme.accent.opacity(0.14)))
+                        .background(Capsule().fill(behind ? Theme.accent.opacity(0.14) : Theme.card2))
                 }
-                Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
-                     : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
-                    .font(.system(size: 12)).foregroundStyle(Theme.body)
+            }
+            Bar(fraction: g.fraction, strong: true, tick: behind ? pace?.elapsed : nil)
+            Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
+                 : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
+                .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+            if let p = pace, p.underCents > 0 {
+                Text("\(dollars(p.underCents)) under today's floor").font(.geist(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
             }
         }
-        .padding(.vertical, 14)
-        .accessibilityElement(children: .combine)
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(dollars(g.currentCents) + (cards ? " owed" : "")).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
+            if !cards { Text("of \(dollars(g.targetCents))").font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary) }
+        }
+        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 2)
+    }
+
+    private func goalIcon(_ g: MoneyGoal) -> String {
+        let n = g.name.lowercased()
+        if n.contains("travel") || n.contains("trip") || n.contains("japan") { return "line.plane" }
+        if n.contains("emergency") { return "line.shield" }
+        switch g.kind {
+        case "cards_owed": return "creditcard"
+        case "income_since", "invested": return "line.roth"
+        default: return n.contains("roth") || n.contains("ira") ? "line.roth" : "target"
+        }
     }
 }
 
@@ -1047,15 +647,16 @@ struct ArcGauge: View {
     @State private var shown = false
 
     var body: some View {
-        ZStack {
-            Circle().trim(from: 0.5, to: 1).stroke(Theme.raised, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-            Circle().trim(from: 0.5, to: 0.5 + 0.5 * min(max(shown ? fraction : 0, 0.001), 1))
-                .stroke(over ? Theme.accent : Theme.title, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+        GeometryReader { g in
+            let r = g.size.width * 0.4, c = CGPoint(x: g.size.width / 2, y: g.size.height * 0.92)  // the preview's 200 by 104 arc
+            let arc = Path { p in p.addArc(center: c, radius: r, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false) }
+            ZStack {
+                arc.stroke(Theme.track, style: StrokeStyle(lineWidth: 12.5, lineCap: .round))
+                arc.trim(from: 0, to: shown ? min(max(fraction, 0.001), 1) : 0)
+                    .stroke(over ? Theme.accent : Theme.title, style: StrokeStyle(lineWidth: 12.5, lineCap: .round))
+            }
         }
-        .frame(width: 250, height: 250)
-        .frame(height: 140, alignment: .top).clipped()
-        .padding(.top, 8)
-        .animation(Theme.spring, value: fraction)
-        .onAppear { withAnimation(Theme.spring.delay(0.1)) { shown = true } }
+        .animation(.easeOut(duration: 1.4), value: fraction)
+        .onAppear { withAnimation(.easeOut(duration: 1.4).delay(0.1)) { shown = true } }
     }
 }
