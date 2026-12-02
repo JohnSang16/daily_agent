@@ -263,5 +263,13 @@ let q4 = parseQuickAdd("essay due dec 9", now: qnow, tz: qtz)
 check(parseQuickAdd("work on essay tomorrow", now: qnow, tz: qtz).title == "work on essay", "quick add keeps words like on")
 check(q4.title == "essay" && !q4.hasTime && qparts(q4.date).prefix(2) == [12, 9], "quick add day only")
 
+// reconnect google (spec 22): RFC 7636 appendix B test vector
+check(pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "pkce challenge")
+check(googleScheme("123-abc.apps.googleusercontent.com") == "com.googleusercontent.apps.123-abc", "google redirect scheme")
+let gurl = googleAuthURL(clientId: "123-abc.apps.googleusercontent.com", scopes: ["a", "b"], challenge: "X", state: "S")!.absoluteString
+check(gurl.contains("redirect_uri=com.googleusercontent.apps.123-abc:/oauth2redirect") && gurl.contains("code_challenge_method=S256") && gurl.contains("scope=a%20b"), "google auth url")
+let cb = URL(string: "com.googleusercontent.apps.123-abc:/oauth2redirect?state=S&code=4/abc")!
+check(oauthCode(cb, state: "S") == "4/abc" && oauthCode(cb, state: "other") == nil, "oauth code needs the same state")
+
 print(failures == 0 ? "all checks passed" : "\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

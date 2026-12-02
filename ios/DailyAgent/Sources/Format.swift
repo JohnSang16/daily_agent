@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 // Pure helpers (no UI) so they can be checked from the command line.
 
@@ -669,4 +670,39 @@ private func upcoming(month: Int, day: Int, from today: Date, cal: Calendar) -> 
     let y = cal.component(.year, from: today)
     guard let d = cal.date(from: DateComponents(year: y, month: month, day: day)) else { return nil }
     return d < today ? cal.date(byAdding: .year, value: 1, to: d) : d
+}
+
+// MARK: reconnect google (spec 22)
+
+/// 123-abc.apps.googleusercontent.com -> com.googleusercontent.apps.123-abc, the iOS client's own scheme.
+func googleScheme(_ clientId: String) -> String { clientId.split(separator: ".").reversed().joined(separator: ".") }
+
+/// PKCE S256: base64url of the verifier's sha256, no padding.
+func pkceChallenge(_ verifier: String) -> String {
+    Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
+}
+
+func googleAuthURL(clientId: String, scopes: [String], challenge: String, state: String) -> URL? {
+    var c = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")
+    c?.queryItems = [
+        .init(name: "client_id", value: clientId),
+        .init(name: "redirect_uri", value: googleScheme(clientId) + ":/oauth2redirect"),
+        .init(name: "response_type", value: "code"),
+        .init(name: "scope", value: scopes.joined(separator: " ")),
+        .init(name: "code_challenge", value: challenge),
+        .init(name: "code_challenge_method", value: "S256"),
+        .init(name: "state", value: state),
+        .init(name: "access_type", value: "offline"),
+        .init(name: "prompt", value: "consent"),  // always hand back a refresh token
+    ]
+    return c?.url
+}
+
+/// The code from Google's redirect, only when the state matches the one we sent.
+func oauthCode(_ callback: URL, state: String) -> String? {
+    let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    guard items.first(where: { $0.name == "state" })?.value == state else { return nil }
+    return items.first(where: { $0.name == "code" })?.value
 }

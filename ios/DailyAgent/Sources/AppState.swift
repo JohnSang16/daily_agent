@@ -22,6 +22,7 @@ final class AppState: ObservableObject {
     @Published var configured = false
     @Published var reminderStatus = ""
     @Published var syncStatus = ""
+    @Published var googleConnect: GoogleConnectInfo?
     @Published var weekEvents: [String: [EventItem]] = [:]
     @Published var weekTasks: [RankedTask] = []
     @Published var weekLoaded = false
@@ -423,6 +424,23 @@ final class AppState: ObservableObject {
             syncStatus = failed.isEmpty ? "synced." : "still failing: \(failed.joined(separator: ", ")). that one needs a fix on the host."
         } catch {
             syncStatus = "could not reach the agent."
+        }
+    }
+
+    func loadGoogleConnect() async {
+        guard let c = client else { return }
+        googleConnect = try? await c.get("/google/connect")
+    }
+
+    /// Hands the one time code to the agent, which trades it and keeps the token (spec 22).
+    func finishGoogle(code: String, verifier: String, redirect: String) async {
+        guard let c = client else { return }
+        do {
+            try await c.send("POST", "/google/connect", json: ["code": code, "code_verifier": verifier, "redirect_uri": redirect])
+            syncStatus = "google reconnected."
+            await syncAll()
+        } catch {
+            syncStatus = "google refused the sign in, try again."
         }
     }
 

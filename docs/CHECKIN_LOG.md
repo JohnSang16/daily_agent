@@ -171,3 +171,8 @@ Next step: run on the phone, brand logos and scrolling only show there.
 What: add anything sheet (one line, read as you type into kind, title, day, time, like the preview). Sync status moved from the Today footer into settings with a "sync now" button (POST /sync/all), Today keeps one "N sync issues" line that opens settings. iCollege: a due and an availability end at the same moment are one task (the Quiz 3 duplicates). Money: Plaid's merchant logo is stored (migration 0013, which also resets bank cursors so old rows get logos on the next sync) and shown on the tiles; a bill's next date never shows in the past.
 Tests: 382 passed (logo, next date and iCollege dedupe failed first), ruff clean on touched files, iOS typecheck and Checks/main.swift passed (new quick add checks).
 Next step: on the host Mac, `uv run alembic upgrade head` and restart. Google calendar and gmail both failing points at the google token: rerun `scripts/google_auth.py`.
+
+## 2026-12-02: reconnect google from the phone (spec 22)
+What: settings has "reconnect google" when the host sets `GOOGLE_IOS_CLIENT_ID`. The phone signs in with PKCE in Apple's sheet and sends only the code; `POST /google/connect` trades it through the guarded client and saves the token file (600) with the iOS client id, and refreshes then use that client with no secret. Same two read only scopes.
+Tests: 387 passed (AC22.1 to AC22.5 failed first), ruff clean on touched files, iOS typecheck and Checks/main.swift passed (pkce test vector, redirect scheme, auth url, state check).
+Next step: create the iOS OAuth client in Google Cloud for `com.johnsang.dailyagent`, set `GOOGLE_IOS_CLIENT_ID` on the host, restart. Publishing the Google Cloud app stops the weekly expiry altogether.

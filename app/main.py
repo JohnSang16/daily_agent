@@ -8,7 +8,21 @@ from app.agent.driver import KernelDriver
 from app.agent.llm import AgentLlm
 from app.agent.loop import Agent
 from app.agent.solver import Solver
-from app.api import agent, ask, audit, banks, digest, eod, goals, health, local, money, sync, today
+from app.api import (
+    agent,
+    ask,
+    audit,
+    banks,
+    digest,
+    eod,
+    goals,
+    google,
+    health,
+    local,
+    money,
+    sync,
+    today,
+)
 from app.audit import DbAudit
 from app.clock import SystemClock
 from app.config import Settings
@@ -58,6 +72,7 @@ def create_app(
     app.state.settings = settings
     app.state.session_factory = make_session_factory(settings.database_url)
     http = GuardedHttpClient(DbAudit(app.state.session_factory, SystemClock()))
+    app.state.http = http
     if llm is None and settings.llm_backend == "cli" and settings.llm_model:
         llm = ClaudeCliClient(settings.llm_model, settings.claude_cli_path)
     if llm is None and settings.anthropic_api_key and settings.llm_model:
@@ -107,6 +122,7 @@ def create_app(
     ).start()
     app.include_router(health.router)
     app.include_router(sync.router)
+    app.include_router(google.router)
     app.include_router(local.router)
     app.include_router(goals.router)
     app.include_router(eod.router)

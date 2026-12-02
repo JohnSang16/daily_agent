@@ -45,17 +45,16 @@ class HttpCalendarClient:
         self.token = json.loads(self.token_path.read_text())
 
     def _refresh(self):
-        r = self.http.request(
-            "google_oauth",
-            "POST",
-            TOKEN_URL,
-            data={
+        # a token from the phone (spec 22) belongs to the iOS client, which has no secret
+        if cid := self.token.get("client_id"):
+            data = {"client_id": cid}
+        else:
+            data = {
                 "client_id": self.client["client_id"],
                 "client_secret": self.client["client_secret"],
-                "refresh_token": self.token["refresh_token"],
-                "grant_type": "refresh_token",
-            },
-        )
+            }
+        data |= {"refresh_token": self.token["refresh_token"], "grant_type": "refresh_token"}
+        r = self.http.request("google_oauth", "POST", TOKEN_URL, data=data)
         r.raise_for_status()  # invalid_grant here means the 7 day Testing token expired
         self.token["access_token"] = r.json()["access_token"]
         self.token_path.write_text(json.dumps(self.token))

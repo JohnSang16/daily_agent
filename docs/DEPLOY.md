@@ -36,6 +36,7 @@ Names are the settings in `app/config.py`, upper case.
 | STALE_AFTER_HOURS | no | fallback stale threshold, default 26 |
 | GOOGLE_CLIENT_SECRETS_PATH | for calendar | OAuth client JSON path, secret |
 | GOOGLE_TOKEN_PATH | for calendar | saved token path, secret, re run `scripts/google_auth.py` weekly while the OAuth app is in Testing |
+| GOOGLE_IOS_CLIENT_ID | optional | iOS OAuth client id (not secret) so the phone can reconnect google from settings, spec 22 |
 | CALENDAR_IDS | no | comma separated, default primary |
 | ICOLLEGE_FEED_URL_PATH | for school | file holding the private feed URL, secret |
 | GMAIL_OA_QUERY | no | Gmail search for the OA sweep, default matches /daily full. Needs the gmail scope on the Google token (rerun scripts/google_auth.py) and LLM_MODEL set |
