@@ -156,3 +156,8 @@ Done same day: duplicate Marcus login removed with `DELETE /banks/6` (Plaid item
 
 ## 2026-12-02: morning check in (spec 20)
 Added `MorningCheckIn.swift`: a once a day guided check in after the splash, reopened from a sunrise button on the dashboard. Why, one breath, identity, vision board (photos stay on the phone), obstacle and plan (saved through the existing check in endpoint), mantra, and a 10 minute wall stare. Updated the why text. Spec 20 written, with a proposed change to spec 10's no accent and no motion rules. The mac typecheck passes. Not yet run on a phone: the photo picker and the breath animation need a device check.
+
+## 2026-12-02: tab bar redesign and light mode (spec 21, proposed)
+What: the drawer is replaced by a bottom tab bar with quick add, Today gets the streak chip and the check in, light mode and settings buttons, motivation blocks moved into the morning check in, calendar titled by month, agent header with chats, Rocket Money style goals (gauge, left or over, on track tags, monthly need), and light mode across the app. Spec 21 proposes the matching spec 10 changes, not yet approved.
+Tests: iOS typecheck passed, Checks/main.swift all passed (new checks for streak, tiers, monthly need, on track). No backend change.
+Next step: run on the phone, check the tab bar over the agent composer and the gauge at real budget sizes, and approve or edit the spec 10 diff.
