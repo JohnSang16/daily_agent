@@ -58,7 +58,12 @@ struct MoneyOverviewView: View {
             VStack(alignment: .leading, spacing: 8) {
                 hero(split, axis: axis(s, days)).reveal(0)
                 categories(s).reveal(1)
-                if let r = state.recurring, !r.items.isEmpty { bills(r).reveal(2) }
+                if let f = state.flow {
+                    IncomeVsSpend(flow: f, days: state.spendDays).id(state.spendDays).reveal(2)
+                    if !f.frequent.isEmpty { frequent(f.frequent).reveal(3) }
+                    if !f.largest.isEmpty { largest(f.largest).reveal(3) }
+                }
+                if let r = state.recurring, !r.items.isEmpty { bills(r).reveal(4) }
             }
         } else {
             Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.top, 8)
@@ -121,6 +126,48 @@ struct MoneyOverviewView: View {
     private func axisDay(_ off: Int) -> String {
         let f = DateFormatter(); f.dateFormat = "MMM d"
         return f.string(from: Calendar.current.date(byAdding: .day, value: off, to: Date()) ?? Date()).lowercased()
+    }
+
+    private var rangeName: String {
+        [7: "this week", 30: "last 30 days", 90: "last 3 months"][state.spendDays] ?? "all time"
+    }
+
+    /// "18x marta, average $2.50": the places you go back to most.
+    private func frequent(_ items: [FrequentSpend]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            cardHead("frequent spend", rangeName).frame(minHeight: 40)
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, f in
+                ListRow(first: i == 0) {
+                    Text("\(f.count)x").font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.secondary)
+                        .frame(width: 38, height: 38).background(Circle().fill(Theme.card2))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(f.merchant.lowercased()).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                        Text("average \(dollarsAndCents(f.averageCents))").font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                    Text(dollars(f.totalCents)).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
+                }
+            }
+        }
+        .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+    }
+
+    private func largest(_ items: [LargePurchase]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            cardHead("largest purchases", rangeName).frame(minHeight: 40)
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, p in
+                ListRow(first: i == 0) {
+                    Tile(merchant: p.merchant, symbol: categoryIcon(p.category))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.merchant.lowercased()).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                        Text(shortDue(p.date) + " · " + categoryLabel(p.category ?? "other")).font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                    Text(dollarsAndCents(p.amountCents)).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
+                }
+            }
+        }
+        .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 
     private func bills(_ r: Recurring) -> some View {
@@ -437,7 +484,6 @@ struct ActivityView: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: bank)
-            if let s = state.summary { IncomeVsSpend(months: Array(s.months.suffix(6))) }
             if let note = state.page?.note { Text(note).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             if let page = state.page {
                 let shown = page.transactions.filter { bank == nil || $0.bank == bank }
@@ -726,49 +772,122 @@ struct RangePicker: View {
     }
 }
 
-/// Income against spending, the last six months side by side, with this month's net on top.
+/// Income vs spend, after Rocket Money's Spending screen: each period in its own box, the current
+/// one outlined. Tap a box to pick it; income opens its sources, total spend its categories.
 struct IncomeVsSpend: View {
-    let months: [MonthTotal]
+    let flow: MoneyFlow
+    let days: Int
+    @State private var picked: Int?
+    @State private var open: Set<String> = []
+
     var body: some View {
-        let top = max(months.map { max($0.incomeCents, $0.spendCents) }.max() ?? 1, 1)
-        let now = months.last
-        let net = (now?.incomeCents ?? 0) - (now?.spendCents ?? 0)
-        VStack(alignment: .leading, spacing: 10) {
-            cardHead("income vs spend", "this month")
-            Text(net >= 0 ? "+\(dollars(net)) kept" : "\(dollars(-net)) more out than in")
-                .font(.geist(size: 24)).monospacedDigit().foregroundStyle(net >= 0 ? Theme.title : Theme.accent)
-            HStack(alignment: .bottom, spacing: 0) {
-                ForEach(months) { m in
-                    VStack(spacing: 6) {
-                        HStack(alignment: .bottom, spacing: 3) {
-                            bar(m.incomeCents, top, Theme.title)
-                            bar(m.spendCents, top, m.spendCents > m.incomeCents ? Theme.accent : Theme.goal3)
+        let ps = flow.periods
+        let i = min(picked ?? ps.count - 1, max(ps.count - 1, 0))
+        let top = max(ps.map { max($0.incomeCents, $0.spendCents) }.max() ?? 1, 1)
+        VStack(alignment: .leading, spacing: 0) {
+            cardHead("income vs spend", "by " + ([7: "week", 30: "month", 90: "quarter"][days] ?? "year"))
+                .frame(minHeight: 40)
+            HStack(spacing: 6) {
+                ForEach(Array(ps.enumerated()), id: \.element.id) { k, p in
+                    Button { withAnimation(Theme.spring) { picked = k } } label: {
+                        VStack(spacing: 8) {
+                            HStack(alignment: .bottom, spacing: 4) {
+                                bar(p.incomeCents, top, Theme.title)
+                                bar(p.spendCents, top, p.spendCents > p.incomeCents ? Theme.accent : Theme.title.opacity(0.32))
+                            }
+                            .frame(height: 124, alignment: .bottom)
+                            Text(p.label).font(.geist(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
+                                .foregroundStyle(k == i ? Theme.title : Theme.tertiary)
                         }
-                        .frame(height: 96, alignment: .bottom)
-                        Text(monthLetter(m.month)).font(.geist(size: 11)).foregroundStyle(m.id == now?.id ? Theme.title : Theme.tertiary)
+                        .frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 8)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(k == i ? Theme.card2 : Theme.title.opacity(0.025)))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(k == i ? Theme.title : Theme.hair, lineWidth: k == i ? 1.5 : 1))
                     }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(monthLetter(m.month)): in \(dollars(m.incomeCents)), out \(dollars(m.spendCents))")
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("\(p.label): in \(dollars(p.incomeCents)), out \(dollars(p.spendCents))")
+                    .accessibilityAddTraits(k == i ? .isSelected : [])
                 }
             }
+            .padding(.horizontal, -4).padding(.top, 4)
+            .sensoryFeedback(.selection, trigger: picked)
             HStack(spacing: 14) {
-                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Theme.title).frame(width: 8, height: 8); Text("in \(dollars(now?.incomeCents ?? 0))") }
-                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Theme.goal3).frame(width: 8, height: 8); Text("out \(dollars(now?.spendCents ?? 0))") }
+                legend(Theme.title, "income"); legend(Theme.title.opacity(0.32), "spend")
             }
-            .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+            .frame(maxWidth: .infinity).padding(.vertical, 10)
+            if ps.indices.contains(i) { rows(ps[i]) }
         }
-        .card()
+        .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+    }
+
+    @ViewBuilder
+    private func rows(_ p: FlowPeriod) -> some View {
+        let net = p.incomeCents - p.spendCents
+        expandRow("inc", "↓", "income", nil, dollars(p.incomeCents), Theme.title)
+        if open.contains("inc") {
+            if p.incomeSources.isEmpty { subRow("no income this period", nil, "") }
+            ForEach(p.incomeSources, id: \.name) { subRow($0.name.lowercased(), nil, dollars($0.cents)) }
+        }
+        expandRow("out", "↑", "total spend", nil, dollars(p.spendCents), Theme.title)
+        if open.contains("out") {
+            let total = max(p.categories.map(\.cents).reduce(0, +), 1)
+            ForEach(p.categories.prefix(6), id: \.category) { c in
+                subRow(categoryLabel(c.category), "\(Int((Double(c.cents) / Double(total) * 100).rounded()))% of spend", dollars(c.cents))
+            }
+        }
+        expandRow("net", "=", "net", (net >= 0 ? "kept · " : "more out than in · ") + p.label,
+                  (net >= 0 ? "+" : "−") + dollars(abs(net)), net >= 0 ? Theme.title : Theme.accent, info: true)
+        if open.contains("net") {
+            Text("income minus everything you spent in this period. transfers between your own accounts and card payments don't count, so nothing is counted twice.")
+                .font(.geist(size: 12)).foregroundStyle(Theme.secondary).lineSpacing(3)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card2))
+                .padding(.leading, 50).padding(.bottom, 10)
+        }
+    }
+
+    private func expandRow(_ key: String, _ glyph: String, _ name: String, _ sub: String?, _ amount: String,
+                           _ tint: Color, info: Bool = false) -> some View {
+        Button { withAnimation(Theme.spring) { if open.contains(key) { open.remove(key) } else { open.insert(key) } } } label: {
+            ListRow(first: key == "inc") {
+                Text(glyph).font(.geist(size: 15)).foregroundStyle(Theme.title)
+                    .frame(width: 38, height: 38).background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.card2))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.geist(size: 15.5)).foregroundStyle(Theme.title)
+                    if let sub { Text(sub).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
+                }
+                Spacer(minLength: 0)
+                Text(amount).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(tint)
+                Image(systemName: info ? "info.circle" : "chevron.right").font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.tertiary)
+                    .rotationEffect(.degrees(!info && open.contains(key) ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func subRow(_ name: String, _ sub: String?, _ amount: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.geist(size: 14)).foregroundStyle(Theme.secondary)
+                if let sub { Text(sub).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
+            }
+            Spacer(minLength: 0)
+            Text(amount).font(.geist(size: 14)).monospacedDigit().foregroundStyle(Theme.secondary)
+        }
+        .frame(minHeight: 44).padding(.leading, 50)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hair).frame(height: 0.5).padding(.leading, 50) }
+        .transition(.opacity)
     }
 
     private func bar(_ cents: Int, _ top: Int, _ c: Color) -> some View {
-        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(c)
-            .frame(width: 10, height: max(CGFloat(cents) / CGFloat(top) * 96, cents > 0 ? 3 : 1))
+        UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 4, style: .continuous)
+            .fill(c).frame(width: 13, height: max(CGFloat(cents) / CGFloat(top) * 124, cents > 0 ? 3 : 1))
     }
 
-    private func monthLetter(_ m: String) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM"
-        guard let d = f.date(from: m) else { return m }
-        f.dateFormat = "MMM"; return f.string(from: d).lowercased()
+    private func legend(_ c: Color, _ t: String) -> some View {
+        HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 8, height: 8); Text(t) }
+            .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
     }
 }

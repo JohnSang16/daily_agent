@@ -385,3 +385,36 @@ struct GoogleConnectInfo: Codable, Equatable {
     var clientId: String?
     var scopes: [String]?
 }
+
+// Spec 23: GET /money/flow
+struct FlowSource: Codable, Equatable { var name: String; var cents: Int }
+struct FlowCategory: Codable, Equatable { var category: String; var cents: Int }
+struct FlowPeriod: Codable, Equatable, Identifiable {
+    var label: String
+    var start: String
+    var end: String
+    var incomeCents: Int
+    var spendCents: Int
+    var incomeSources: [FlowSource]
+    var categories: [FlowCategory]
+    var id: String { start }
+}
+struct FrequentSpend: Codable, Equatable, Identifiable {
+    var merchant: String
+    var count: Int
+    var totalCents: Int
+    var averageCents: Int
+    var id: String { merchant }
+}
+struct LargePurchase: Codable, Equatable, Identifiable {
+    var merchant: String
+    var date: String
+    var category: String?
+    var amountCents: Int
+    var id: String { merchant + date + String(amountCents) }
+}
+struct MoneyFlow: Codable, Equatable {
+    var periods: [FlowPeriod]
+    var frequent: [FrequentSpend]
+    var largest: [LargePurchase]
+}
