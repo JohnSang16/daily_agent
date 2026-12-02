@@ -102,11 +102,11 @@ struct MoneyView: View {
             ForEach(MoneyTab.allCases) { t in
                 Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { state.moneyTab = t } } label: {
                     Text(t.rawValue).font(.system(size: 13, weight: state.moneyTab == t ? .medium : .regular))
-                        .foregroundStyle(state.moneyTab == t ? Color.black : Theme.secondary)
+                        .foregroundStyle(state.moneyTab == t ? Theme.paper : Theme.secondary)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background {
                             if state.moneyTab == t {
-                                Capsule().fill(LinearGradient(colors: [.white, Color(white: 0.84)], startPoint: .top, endPoint: .bottom))
+                                Capsule().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.84)], startPoint: .top, endPoint: .bottom))
                                     .matchedGeometryEffect(id: "money-tab", in: pick)
                             }
                         }
@@ -197,11 +197,11 @@ struct MoneyOverviewView: View {
                     }
                 } label: {
                     Text(m.rawValue).font(.system(size: 12, weight: range == m ? .medium : .regular))
-                        .foregroundStyle(range == m ? Color.black : Theme.secondary)
+                        .foregroundStyle(range == m ? Theme.paper : Theme.secondary)
                         .frame(maxWidth: .infinity, minHeight: 30)
                         .background {
                             if range == m {
-                                Capsule().fill(Color.white).matchedGeometryEffect(id: "hero-mode", in: heroPick)
+                                Capsule().fill(Theme.ink).matchedGeometryEffect(id: "hero-mode", in: heroPick)
                             }
                         }
                 }.buttonStyle(PressStyle())
@@ -234,8 +234,8 @@ struct MoneyOverviewView: View {
 
     /// White down to darker grays; "other" always takes the darkest.
     private func donutGray(_ i: Int, _ c: CategorySpend) -> Color {
-        let ramp: [Color] = [.white, Color(white: 0.78), Color(white: 0.6), Color(white: 0.46), Color(white: 0.34)]
-        return c.category == "OTHER" ? Color(white: 0.24) : ramp[i % ramp.count]
+        let ramp: [Color] = [Theme.ink, Theme.gray(0.78), Theme.gray(0.6), Theme.gray(0.46), Theme.gray(0.34)]
+        return c.category == "OTHER" ? Theme.gray(0.24) : ramp[i % ramp.count]
     }
 
     private func categories(_ s: MoneySummary) -> some View {
@@ -303,7 +303,7 @@ struct Bar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.raised)
-                Capsule().fill(strong ? Color.white : Theme.secondary)
+                Capsule().fill(strong ? Theme.ink : Theme.secondary)
                     .frame(width: max(4, geo.size.width * (shown ? fraction : 0)))
             }
         }
@@ -323,7 +323,7 @@ struct RingGauge: View {
             ZStack {
                 Circle().stroke(Theme.raised, lineWidth: 8)
                 Circle().trim(from: 0, to: shown ? min(fraction, 1) : 0)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(Theme.ink, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 15)).monospacedDigit().foregroundStyle(Theme.title)
             }
@@ -423,13 +423,13 @@ struct TrendLineChart: View {
                         p.addLine(to: CGPoint(x: 34 + xs.last!, y: h))
                         p.closeSubpath()
                     }
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.3), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: [Theme.ink.opacity(0.3), Theme.ink.opacity(0)], startPoint: .top, endPoint: .bottom))
                     Path { p in
                         guard let fx = xs.first, let fy = ys.first else { return }
                         p.move(to: CGPoint(x: 34 + fx, y: fy))
                         for (x, y) in zip(xs, ys).dropFirst() { p.addLine(to: CGPoint(x: 34 + x, y: y)) }
                     }
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                    .stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                     ForEach(tickIndices, id: \.self) { i in
                         Text(xLabel(for: points[i].date)).font(.system(size: 11)).foregroundStyle(Theme.secondary)
                             .fixedSize()
@@ -479,7 +479,7 @@ struct BudgetSheet: View {
             if existing == nil {
                 Picker("", selection: $category) {
                     ForEach(choices, id: \.self) { Text(categoryLabel($0)).tag($0) }
-                }.pickerStyle(.menu).tint(.white).padding(.leading, -12)
+                }.pickerStyle(.menu).tint(Theme.ink).padding(.leading, -12)
             } else {
                 Text(categoryLabel(existing!.category)).font(.system(size: 18)).foregroundStyle(Theme.body)
             }
@@ -539,7 +539,7 @@ struct BanksView: View {
         }
     }
 
-    private static let shades: [Color] = [.white, Color(white: 0.71), Color(white: 0.42)]
+    private static let shades: [Color] = [Theme.ink, Theme.gray(0.71), Theme.gray(0.42)]
 
     private func netWorthCard(_ h: Holdings) -> some View {
         let sh = holdingShares(h)
@@ -731,10 +731,10 @@ struct ActivityView: View {
             if let icon { Image(systemName: icon).font(.system(size: 10, weight: .semibold)) }
         }
         .font(.system(size: 13, weight: on ? .medium : .regular))
-        .foregroundStyle(on ? Color.black : Theme.body)
+        .foregroundStyle(on ? Theme.paper : Theme.body)
         .padding(.horizontal, 14).frame(minHeight: 36)
-        .background { if on { Capsule().fill(Color.white) } }
-        .overlay { if !on { Capsule().strokeBorder(Color(white: 0.18), lineWidth: 1) } }
+        .background { if on { Capsule().fill(Theme.ink) } }
+        .overlay { if !on { Capsule().strokeBorder(Theme.gray(0.18), lineWidth: 1) } }
         .frame(minHeight: 44)
     }
 
@@ -777,11 +777,11 @@ struct SpendCalendar: View {
                         withAnimation(Theme.spring) { selected = on ? nil : d.date }
                     } label: {
                         Text("\(Int(d.date.suffix(2)) ?? 0)").font(.system(size: 11)).monospacedDigit()
-                            .foregroundStyle(x > 0.5 ? Color.black : (on ? Theme.title : Theme.secondary))
+                            .foregroundStyle(x > 0.5 ? Theme.paper : (on ? Theme.title : Theme.secondary))
                             .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(x * 0.85)))
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.ink.opacity(x * 0.85)))
                             .overlay {
-                                if on { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white, lineWidth: 1.5) }
+                                if on { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.ink, lineWidth: 1.5) }
                             }
                     }
                     .buttonStyle(PressStyle())
@@ -891,8 +891,8 @@ struct StretchCard: View {
             }.font(.system(size: 12)).foregroundStyle(Theme.body)
         }
         .padding(link ? 18 : 0)
-        .background { if link { RoundedRectangle(cornerRadius: 22).fill(Color.white.opacity(0.05)) } }
-        .overlay { if link { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.white.opacity(0.09)) } }
+        .background { if link { RoundedRectangle(cornerRadius: 22).fill(Theme.ink.opacity(0.05)) } }
+        .overlay { if link { RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.ink.opacity(0.09)) } }
         .accessibilityElement(children: .combine)
     }
 }
@@ -907,20 +907,47 @@ struct GoalsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
-            if let s = state.moneyGoals?.stretch { StretchCard(goal: s).reveal(0) }
+            if let t = total { gauge(t).reveal(0) }
             budget.reveal(1)
-            goals.reveal(2)
+            if let s = state.moneyGoals?.stretch { StretchCard(goal: s).reveal(2) }
+            goals.reveal(3)
         }
         .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: cats).environmentObject(state) }
         .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: cats).environmentObject(state) }
     }
 
     private var cats: [String] { state.summary?.categories.map(\.category) ?? [] }
+    /// The overall budget: the TOTAL one if set, else every category added up.
+    private var total: BudgetGoal? {
+        if let t = state.budgets.first(where: { $0.category == "TOTAL" }) { return t }
+        guard !state.budgets.isEmpty else { return nil }
+        return BudgetGoal(category: "TOTAL", limitCents: state.budgets.map(\.limitCents).reduce(0, +),
+                          spentCents: state.budgets.map(\.spentCents).reduce(0, +))
+    }
+
+    private func gauge(_ t: BudgetGoal) -> some View {
+        let left = t.limitCents - t.spentCents
+        let spent = Double(t.spentCents) / Double(max(t.limitCents, 1))
+        let month: String = { let f = DateFormatter(); f.dateFormat = "MMMM"; return f.string(from: Date()).lowercased() }()
+        return VStack(spacing: 4) {
+            ZStack(alignment: .bottom) {
+                ArcGauge(fraction: spent, over: left < 0)
+                VStack(spacing: 2) {
+                    Text(dollars(abs(left))).font(.system(size: 40, weight: .light)).tracking(-1).monospacedDigit()
+                        .foregroundStyle(left < 0 ? Theme.accent : Theme.title).contentTransition(.numericText())
+                    Text(left < 0 ? "over budget in \(month)" : "left to spend in \(month)").font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
+                }
+            }
+            Text("\(dollars(t.spentCents)) of \(dollars(t.limitCents)) spent").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
 
     private var budget: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                sectionLabel("budget")
+                sectionLabel("budgets")
                 Spacer()
                 Button { adding = true } label: { Text("+ add").font(.system(size: 13)).foregroundStyle(Theme.title).frame(minHeight: 44) }
                     .buttonStyle(PressStyle())
@@ -928,22 +955,24 @@ struct GoalsView: View {
             if state.budgets.isEmpty {
                 Text("no budget yet.").font(.system(size: 14)).foregroundStyle(Theme.secondary)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .leading), count: 3), spacing: 18) {
-                ForEach(state.budgets) { g in
-                    let left = g.limitCents - g.spentCents
-                    Button { editing = g } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            // over budget is said in red now, at John's request: the real negative
-                            // number instead of the word "over" (a deliberate break from the
-                            // monochrome rule, for this one spot only)
-                            (Text(dollars(left)).font(.system(size: 24)).foregroundColor(left >= 0 ? Theme.title : .red)
-                                + Text(" / \(dollars(g.limitCents))").font(.system(size: 13)).foregroundColor(Theme.body))
-                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                            Text(categoryLabel(g.category)).font(.system(size: 13)).foregroundStyle(Theme.body).lineLimit(1)
-                            Bar(fraction: max(Double(left), 0) / Double(max(g.limitCents, 1)), strong: true).padding(.top, 4)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(PressStyle())
-                }
+            ForEach(state.budgets.filter { $0.category != "TOTAL" }) { g in
+                let left = g.limitCents - g.spentCents
+                Button { editing = g } label: {
+                    HStack(spacing: 14) {
+                        CategoryIcon(category: g.category)
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(categoryLabel(g.category)).font(.system(size: 15)).foregroundStyle(Theme.title).lineLimit(1)
+                                Spacer()
+                                Text(left >= 0 ? "\(dollars(left)) left" : "\(dollars(-left)) over").font(.system(size: 14)).monospacedDigit()
+                                    .foregroundStyle(left >= 0 ? Theme.title : Theme.accent)
+                            }
+                            Bar(fraction: min(Double(g.spentCents) / Double(max(g.limitCents, 1)), 1), strong: left >= 0)
+                            Text("\(dollars(g.spentCents)) of \(dollars(g.limitCents))").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                        }
+                    }
+                    .padding(.vertical, 10).contentShape(Rectangle())
+                }.buttonStyle(PressStyle())
             }
         }
     }
@@ -960,11 +989,11 @@ struct GoalsView: View {
                     ForEach(Array(seasons.enumerated()), id: \.element.id) { n, s in
                         Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { season = n } } label: {
                             Text(seasonLabel(s.due)).font(.system(size: 13, weight: i == n ? .medium : .regular))
-                                .foregroundStyle(i == n ? Color.black : Theme.secondary)
+                                .foregroundStyle(i == n ? Theme.paper : Theme.secondary)
                                 .frame(maxWidth: .infinity, minHeight: 36)
                                 .background {
                                     if i == n {
-                                        Capsule().fill(LinearGradient(colors: [.white, Color(white: 0.84)], startPoint: .top, endPoint: .bottom))
+                                        Capsule().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.84)], startPoint: .top, endPoint: .bottom))
                                             .matchedGeometryEffect(id: "season", in: pick)
                                     }
                                 }
@@ -993,10 +1022,40 @@ struct GoalsView: View {
                     .font(.system(size: 14)).monospacedDigit().foregroundStyle(Theme.title)
             }
             Bar(fraction: g.fraction, strong: true)
-            Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off" : "\(dollars(g.targetCents - g.currentCents)) to go · \(Int((g.fraction * 100).rounded()))%")
-                .font(.system(size: 12)).foregroundStyle(Theme.body)
+            HStack(spacing: 8) {
+                if !g.met, !cards, let start = g.start.flatMap(dueDate), let due = dueDate(g.due) {
+                    let track = onTrack(fraction: g.fraction, elapsed: Date().timeIntervalSince(start) / max(due.timeIntervalSince(start), 1))
+                    Text(track ? "on track" : "behind").font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(track ? Theme.body : Theme.accent)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(track ? Theme.raised : Theme.accent.opacity(0.14)))
+                }
+                Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
+                     : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
+                    .font(.system(size: 12)).foregroundStyle(Theme.body)
+            }
         }
         .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Half a ring, filling left to right with what's spent. Orange once it runs over.
+struct ArcGauge: View {
+    let fraction: Double
+    let over: Bool
+    @State private var shown = false
+
+    var body: some View {
+        ZStack {
+            Circle().trim(from: 0.5, to: 1).stroke(Theme.raised, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+            Circle().trim(from: 0.5, to: 0.5 + 0.5 * min(max(shown ? fraction : 0, 0.001), 1))
+                .stroke(over ? Theme.accent : Theme.title, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+        }
+        .frame(width: 250, height: 250)
+        .frame(height: 140, alignment: .top).clipped()
+        .padding(.top, 8)
+        .animation(Theme.spring, value: fraction)
+        .onAppear { withAnimation(Theme.spring.delay(0.1)) { shown = true } }
     }
 }

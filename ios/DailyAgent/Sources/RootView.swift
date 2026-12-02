@@ -9,73 +9,31 @@ struct RootView: View {
     @EnvironmentObject var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("appearance.light") private var light = false
     @State private var screen: Screen = .dashboard
-    @State private var drawerOpen = false
-    @State private var drag: CGFloat = 0  // live finger offset while the drawer is being pulled
+    @State private var adding = false
 
-    private let width: CGFloat = 250
     private var motion: Animation { reduceMotion ? .easeOut(duration: 0.2) : Theme.spring }
-    /// 0 closed, 1 open, anything between while a finger is on it.
-    private var progress: CGFloat { min(max((drawerOpen ? width : 0) + drag, 0), width) / width }
+    private let tabs: [(Screen, String, String)] = [
+        (.dashboard, "today", "sun.max"), (.calendar, "calendar", "calendar"),
+        (.agent, "agent", "sparkle"), (.money, "money", "creditcard"),
+    ]
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Theme.bg.ignoresSafeArea()
-            drawer
-
-            // the screen leans back, rounds its corners and slides over as the drawer opens
-            ZStack(alignment: .top) {
-                Backdrop()
-                Group {
-                    switch screen {
-                    case .dashboard: DashboardView()
-                    case .calendar: CalendarView()
-                    case .agent: AgentView()
-                    case .money: MoneyView()
-                    case .settings: SettingsView()
-                    }
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.985)))
-                .id(screen)
-                // content scrolls softly under the menu button instead of hitting a hard edge
-                LinearGradient(colors: [Color.black.opacity(0.92), Color.black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 64).ignoresSafeArea(edges: .top).allowsHitTesting(false)
-            }
-            .allowsHitTesting(progress == 0)
-            .overlay {
-                // while open, a tap or a leftward pull on the screen closes the drawer (it rides along with the screen)
-                if drawerOpen {
-                    Color.clear.contentShape(Rectangle())
-                        .onTapGesture { close() }
-                        .gesture(pull)
+        ZStack(alignment: .bottom) {
+            Backdrop()
+            Group {
+                switch screen {
+                case .dashboard: DashboardView()
+                case .calendar: CalendarView()
+                case .agent: AgentView()
+                case .money: MoneyView()
+                case .settings: SettingsView()
                 }
             }
-            // a mask that ignores the safe area rounds the corners without cutting the page off under the status bar
-            .mask { RoundedRectangle(cornerRadius: 34 * progress, style: .continuous).ignoresSafeArea() }
-            .overlay {
-                RoundedRectangle(cornerRadius: 34 * progress, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14 * progress), lineWidth: 0.8).ignoresSafeArea().allowsHitTesting(false)
-            }
-            .shadow(color: .black.opacity(0.6 * progress), radius: 30, x: -8)
-            .scaleEffect(reduceMotion ? 1 : 1 - 0.08 * progress, anchor: .trailing)
-            .offset(x: width * progress)
-
-            // a thin strip on the left edge pulls the drawer out with the finger, under the menu button
-            if !drawerOpen {
-                Color.clear.frame(width: 18).frame(maxHeight: .infinity).contentShape(Rectangle())
-                    .gesture(pull).ignoresSafeArea()
-            }
-
-            Button { drawerOpen ? close() : open() } label: {
-                Image(systemName: drawerOpen ? "xmark" : "line.3.horizontal")
-                    .font(.system(size: 16, weight: .regular)).foregroundStyle(Theme.title)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44).glass(Circle())
-            }
-            .buttonStyle(PressStyle()).accessibilityLabel(drawerOpen ? "close menu" : "menu")
-            .padding(.leading, 12).padding(.top, 4)
-            .offset(x: width * progress)
-
+            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+            .id(screen)
+            tabBar
         }
         .overlay(alignment: .top) {
             if let t = state.toast {
@@ -84,7 +42,8 @@ struct RootView: View {
                     .onTapGesture { withAnimation(Theme.ease) { state.toast = nil } }
             }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: drawerOpen)
+        .sheet(isPresented: $adding) { AddItemSheet(day: weekDays(from: Date())[0]).environmentObject(state) }
+        .sensoryFeedback(.selection, trigger: screen)
         .onChange(of: state.configured) { _, ok in if !ok { screen = .settings } }
         .onChange(of: state.jumpTo) { _, s in
             guard let s else { return }
@@ -95,59 +54,36 @@ struct RootView: View {
             if p == .active, state.configured, state.isStale { Task { await state.refresh() } }
         }
         .onAppear { if !state.configured { screen = .settings } }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(light ? .light : .dark)
     }
 
-    private func open() { withAnimation(motion) { drawerOpen = true; drag = 0 } }
-    private func close() { withAnimation(motion) { drawerOpen = false; drag = 0 } }
-
-    /// Follows the finger, then settles open or shut from where a flick would have landed.
-    private var pull: some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { v in drag = v.translation.width }
-            .onEnded { v in
-                let landing = (drawerOpen ? width : 0) + v.predictedEndTranslation.width
-                landing > width / 2 ? open() : close()
-            }
-    }
-
-    private var drawer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("js ai").font(.system(size: 22, weight: .light)).tracking(-0.3).foregroundStyle(Theme.title).padding(.bottom, 26)
-            ForEach(Array(Screen.allCases.enumerated()), id: \.element) { i, s in
-                Button {
-                    withAnimation(motion) { screen = s; drawerOpen = false; drag = 0 }
-                } label: {
-                    HStack(spacing: 12) {
-                        Circle().fill(Color.white).frame(width: 6, height: 6).opacity(screen == s ? 1 : 0)
-                        Text(s.rawValue).font(.system(size: 18)).foregroundStyle(screen == s ? Theme.title : Theme.secondary)
+    /// Four tabs in one glass capsule, and quick add on its own beside them.
+    private var tabBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                ForEach(tabs, id: \.0) { s, name, icon in
+                    Button { withAnimation(motion) { screen = s } } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: icon).font(.system(size: 17, weight: screen == s ? .medium : .light))
+                            Text(name).font(.system(size: 10.5))
+                        }
+                        .foregroundStyle(screen == s ? Theme.title : Theme.tertiary)
+                        .frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .buttonStyle(PressStyle()).accessibilityLabel(name)
+                    .accessibilityAddTraits(screen == s ? .isSelected : [])
                 }
-                .buttonStyle(PressStyle())
-                // rows slide in one after another as the drawer opens
-                .offset(x: reduceMotion ? 0 : -24 * (1 - progress) * CGFloat(i + 1) / 3)
-                .opacity(progress)
             }
-            Spacer()
+            .padding(.horizontal, 6).glass(Capsule())
+            Button { adding = true } label: {
+                Image(systemName: "plus").font(.system(size: 19, weight: .regular)).foregroundStyle(Theme.title)
+                    .frame(width: 56, height: 56).glass(Circle())
+            }
+            .buttonStyle(PressStyle()).accessibilityLabel("quick add")
         }
-        .sensoryFeedback(.selection, trigger: screen)
-        .padding(.horizontal, 24).padding(.top, 72)
-        .frame(width: width, alignment: .leading).frame(maxHeight: .infinity)
-        .background {
-            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
-                .overlay(alignment: .trailing) {
-                    Rectangle().fill(LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 0.8).ignoresSafeArea()
-                }
-        }
-        .opacity(progress)
-        .gesture(pull)
-        .accessibilityHidden(!drawerOpen)
+        .padding(.horizontal, 16).padding(.bottom, 4)
     }
 }
-
 
 /// Self talk after a win, in glass at the top: the line, then one identity line under it.
 struct WinToast: View {

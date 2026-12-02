@@ -50,18 +50,19 @@ struct AgentView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
         VStack(spacing: 0) {
-            ZStack(alignment: .trailing) {
-                modeSwitch
+            HStack {
+                BigTitle(text: "Agent")
+                Spacer()
                 if mode == .ask {
                     Button { withAnimation(reduceMotion ? Theme.ease : Theme.spring) { showChats = true } } label: {
                         Image(systemName: "text.bubble").font(.system(size: 16))
                             .foregroundStyle(Theme.title).frame(width: 44, height: 44).glass(Circle())
                     }
-                    .buttonStyle(PressStyle()).accessibilityLabel("chats")
-                    .padding(.trailing, 12).transition(.opacity)
+                    .buttonStyle(PressStyle()).accessibilityLabel("chats").transition(.opacity)
                 }
             }
-            .padding(.top, 6)
+            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 14)
+            modeSwitch
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
@@ -81,7 +82,7 @@ struct AgentView: View {
                     if let target { withAnimation(Theme.spring) { proxy.scrollTo(target, anchor: .bottom) } }
                 }
             }
-            composer
+            composer.padding(.bottom, 72)  // clear of the tab bar
         }
         .scaleEffect(showChats && !reduceMotion ? 0.94 : 1, anchor: .leading)
         .offset(x: showChats ? -panelWidth * 0.7 : 0)
@@ -148,7 +149,7 @@ struct AgentView: View {
                         .padding(.horizontal, 18).frame(height: 32)
                         .background {
                             if mode == m {
-                                Capsule().fill(Color.white.opacity(0.13))
+                                Capsule().fill(Theme.ink.opacity(0.13))
                                     .matchedGeometryEffect(id: "agent-mode", in: pick)
                             }
                         }
@@ -156,19 +157,16 @@ struct AgentView: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.07)))
+        .background(Capsule().fill(Theme.ink.opacity(0.07)))
         .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
         .sensoryFeedback(.selection, trigger: mode)
         .frame(maxWidth: .infinity)
-        .padding(.leading, 40)  // clear of the menu button
     }
 
     private var askHome: some View {
         VStack(spacing: 14) {
             Image("Logo").resizable().scaledToFit().frame(width: 56)
             Text("what's on your mind").font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.title)
-            FlowChips(items: ["what's due this week", "daily full", "money this month"]) { send($0) }
-                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .containerRelativeFrame(.vertical, alignment: .center) { h, _ in h - 80 }
@@ -249,9 +247,9 @@ struct AgentView: View {
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(dictation.listening ? "stop dictation" : "dictate")
                     Button { send(draft) } label: {
-                        Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.black)
+                        Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.paper)
                             .frame(width: 36, height: 36)
-                            .background(Circle().fill(LinearGradient(colors: [.white, Color(white: 0.82)], startPoint: .top, endPoint: .bottom)))
+                            .background(Circle().fill(LinearGradient(colors: [Theme.ink, Theme.gray(0.82)], startPoint: .top, endPoint: .bottom)))
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(PressStyle()).disabled(!canSend).opacity(canSend ? 1 : 0.4)
@@ -260,9 +258,9 @@ struct AgentView: View {
                 }
             }
             .padding(.leading, 12).padding(.trailing, 4).padding(.top, 10).padding(.bottom, 2)
-            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(white: 0.11)))
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.gray(0.11)))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(
-                LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
+                LinearGradient(colors: [Theme.ink.opacity(0.22), Theme.ink.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
             .padding(.horizontal, 12)
             if let note = dictation.note {
                 Text(note).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).padding(.horizontal, 24)
@@ -468,7 +466,7 @@ struct TurnView: View {
                 if i > 0 { Rectangle().fill(Theme.line).frame(height: 0.5) }
                 HStack(alignment: .top, spacing: 10) {
                     Text("\(i + 1)").font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.secondary)
-                        .frame(width: 18, height: 18).background(Circle().fill(Color.white.opacity(0.1)))
+                        .frame(width: 18, height: 18).background(Circle().fill(Theme.ink.opacity(0.1)))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(Text(noteName(s.path)).foregroundStyle(Theme.title))  \(Text(noteFolder(s.path)).foregroundStyle(Theme.tertiary))")
                             .font(.system(size: 13.5))
@@ -479,7 +477,7 @@ struct TurnView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.ink.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line, lineWidth: 0.5))
     }
 
@@ -538,7 +536,7 @@ struct Shimmer: ViewModifier {
             content
                 .overlay {
                     GeometryReader { g in
-                        LinearGradient(colors: [.clear, .white, .clear], startPoint: .leading, endPoint: .trailing)
+                        LinearGradient(colors: [.clear, Theme.ink, .clear], startPoint: .leading, endPoint: .trailing)
                             .frame(width: g.size.width * 0.6)
                             .offset(x: x * g.size.width)
                     }
@@ -575,7 +573,7 @@ struct ChatsPanel: View {
                 TextField("search chats", text: $query).font(.system(size: 15)).foregroundStyle(Theme.title)
             }
             .padding(.horizontal, 12).frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.07)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.ink.opacity(0.07)))
             Button(action: new) {
                 Label("new chat", systemImage: "square.and.pencil").font(.system(size: 15)).foregroundStyle(Theme.title)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
@@ -613,7 +611,7 @@ struct ChatsPanel: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(c.id == current ? 0.1 : 0)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.ink.opacity(c.id == current ? 0.1 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -630,7 +628,7 @@ struct WorkingDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var on = false
     var body: some View {
-        Circle().fill(Color.white).frame(width: 8, height: 8)
+        Circle().fill(Theme.ink).frame(width: 8, height: 8)
             .opacity(on ? 1 : 0.3).scaleEffect(on || reduceMotion ? 1 : 0.7)
             .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: on)
             .onAppear { on = true }
@@ -709,74 +707,6 @@ final class Dictation: ObservableObject {
         task?.cancel()
         task = nil
         listening = false
-    }
-}
-
-/// Suggestion chips that wrap onto as many centered lines as they need.
-struct FlowChips: View {
-    let items: [String]
-    let tap: (String) -> Void
-
-    var body: some View {
-        WrapLayout(spacing: 8) {
-            ForEach(items, id: \.self) { t in
-                Button { tap(t) } label: {
-                    Text(t).font(.system(size: 13.5)).foregroundStyle(Theme.body)
-                        .padding(.horizontal, 14).frame(height: 34)
-                        .background(Capsule().fill(Theme.surface))
-                        .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
-                }
-                .buttonStyle(PressStyle())
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-}
-
-/// Lays children out left to right, wrapping to a new centered line when one is full.
-struct WrapLayout: Layout {
-    var spacing: CGFloat = 8
-
-    private func lines(_ width: CGFloat, _ views: Subviews) -> [[(Int, CGSize)]] {
-        var out: [[(Int, CGSize)]] = [[]], used: CGFloat = 0
-        for (i, v) in views.enumerated() {
-            let size = v.sizeThatFits(.unspecified)
-            if used > 0 && used + size.width > width { out.append([]); used = 0 }
-            out[out.count - 1].append((i, size))
-            used += size.width + spacing
-        }
-        return out
-    }
-
-    private func span(_ l: [(Int, CGSize)]) -> CGFloat {
-        var w: CGFloat = 0
-        for (_, size) in l { w += size.width }
-        return w + spacing * CGFloat(max(l.count - 1, 0))
-    }
-
-    private func tallest(_ l: [(Int, CGSize)]) -> CGFloat {
-        var h: CGFloat = 0
-        for (_, size) in l { h = max(h, size.height) }
-        return h
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let ls = lines(proposal.width ?? .infinity, subviews)
-        var height: CGFloat = spacing * CGFloat(max(ls.count - 1, 0)), widest: CGFloat = 0
-        for l in ls { height += tallest(l); widest = max(widest, span(l)) }
-        return CGSize(width: proposal.width ?? widest, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for l in lines(bounds.width, subviews) {
-            var x = bounds.minX + (bounds.width - span(l)) / 2
-            for (i, size) in l {
-                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-            y += tallest(l) + spacing
-        }
     }
 }
 
