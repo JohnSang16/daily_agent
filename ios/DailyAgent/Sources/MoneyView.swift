@@ -48,6 +48,8 @@ private func monthName() -> String {
 
 struct MoneyOverviewView: View {
     @EnvironmentObject var state: AppState
+    @AppStorage("subs.hidden") private var hiddenRaw = ""  // merchants you said aren't subscriptions
+    private var hidden: Set<String> { Set(hiddenRaw.split(separator: "\n").map(String.init)) }
 
     var body: some View {
         if let s = state.summary {
@@ -55,8 +57,8 @@ struct MoneyOverviewView: View {
             let split = days > 0 ? periodSplit(cum, days: days) : (now: allTime(cum), before: [Int]())
             VStack(alignment: .leading, spacing: 8) {
                 hero(split, axis: axis(s, days)).reveal(0)
-                if let r = state.recurring, !r.items.isEmpty { bills(r).reveal(1) }
-                categories(s).reveal(2)
+                categories(s).reveal(1)
+                if let r = state.recurring, !r.items.isEmpty { bills(r).reveal(2) }
             }
         } else {
             Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.top, 8)
@@ -122,9 +124,10 @@ struct MoneyOverviewView: View {
     }
 
     private func bills(_ r: Recurring) -> some View {
-        let next = r.items.filter { daysLeft($0.nextDate) <= 31 }.sorted { $0.nextDate < $1.nextDate }
+        let next = r.items.filter { daysLeft($0.nextDate) <= 31 && !hidden.contains($0.merchant.lowercased()) }
+            .sorted { $0.nextDate < $1.nextDate }
         return VStack(alignment: .leading, spacing: 0) {
-            cardHead("coming up", "\(next.count) bill\(next.count == 1 ? "" : "s") · \(dollarsAndCents(next.map(\.amountCents).reduce(0, +)))").frame(minHeight: 40)
+            cardHead("subscriptions", "\(dollarsAndCents(next.map(\.amountCents).reduce(0, +))) a month").frame(minHeight: 40)
             ForEach(Array(next.enumerated()), id: \.element.id) { i, b in
                 let n = daysLeft(b.nextDate)
                 ListRow(first: i == 0) {
@@ -137,7 +140,14 @@ struct MoneyOverviewView: View {
                     Spacer(minLength: 0)
                     Text(dollarsAndCents(b.amountCents)).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
                 }
+                .contentShape(Rectangle())
+                .contextMenu {
+                    Button("not a subscription", systemImage: "eye.slash") {
+                        withAnimation(Theme.spring) { hiddenRaw = (hidden.union([b.merchant.lowercased()])).sorted().joined(separator: "\n") }
+                    }
+                }
             }
+            if next.isEmpty { Text("none found.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.bottom, 10) }
         }
         .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
@@ -427,6 +437,7 @@ struct ActivityView: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: bank)
+            if let s = state.summary { IncomeVsSpend(months: Array(s.months.suffix(6))) }
             if let note = state.page?.note { Text(note).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             if let page = state.page {
                 let shown = page.transactions.filter { bank == nil || $0.bank == bank }
@@ -712,5 +723,52 @@ struct RangePicker: View {
         }
         .padding(2).background(Capsule().fill(Theme.card2))
         .sensoryFeedback(.selection, trigger: days)
+    }
+}
+
+/// Income against spending, the last six months side by side, with this month's net on top.
+struct IncomeVsSpend: View {
+    let months: [MonthTotal]
+    var body: some View {
+        let top = max(months.map { max($0.incomeCents, $0.spendCents) }.max() ?? 1, 1)
+        let now = months.last
+        let net = (now?.incomeCents ?? 0) - (now?.spendCents ?? 0)
+        VStack(alignment: .leading, spacing: 10) {
+            cardHead("income vs spend", "this month")
+            Text(net >= 0 ? "+\(dollars(net)) kept" : "\(dollars(-net)) more out than in")
+                .font(.geist(size: 24)).monospacedDigit().foregroundStyle(net >= 0 ? Theme.title : Theme.accent)
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(months) { m in
+                    VStack(spacing: 6) {
+                        HStack(alignment: .bottom, spacing: 3) {
+                            bar(m.incomeCents, top, Theme.title)
+                            bar(m.spendCents, top, m.spendCents > m.incomeCents ? Theme.accent : Theme.goal3)
+                        }
+                        .frame(height: 96, alignment: .bottom)
+                        Text(monthLetter(m.month)).font(.geist(size: 11)).foregroundStyle(m.id == now?.id ? Theme.title : Theme.tertiary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(monthLetter(m.month)): in \(dollars(m.incomeCents)), out \(dollars(m.spendCents))")
+                }
+            }
+            HStack(spacing: 14) {
+                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Theme.title).frame(width: 8, height: 8); Text("in \(dollars(now?.incomeCents ?? 0))") }
+                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Theme.goal3).frame(width: 8, height: 8); Text("out \(dollars(now?.spendCents ?? 0))") }
+            }
+            .font(.geist(size: 12)).foregroundStyle(Theme.tertiary)
+        }
+        .card()
+    }
+
+    private func bar(_ cents: Int, _ top: Int, _ c: Color) -> some View {
+        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(c)
+            .frame(width: 10, height: max(CGFloat(cents) / CGFloat(top) * 96, cents > 0 ? 3 : 1))
+    }
+
+    private func monthLetter(_ m: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM"
+        guard let d = f.date(from: m) else { return m }
+        f.dateFormat = "MMM"; return f.string(from: d).lowercased()
     }
 }
