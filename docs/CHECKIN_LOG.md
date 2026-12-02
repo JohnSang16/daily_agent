@@ -197,3 +197,7 @@ Tests: iOS typecheck passed. No backend change.
 ## 2026-12-02: rename any task, first card opens its day (spec 25)
 What: holding a task in the calendar opens the edit sheet for every task. Synced tasks (iCollege, the vault, gmail) can change only their title; `PATCH /items/task-<id>` with a title sets `locally_titled` and later syncs leave the name alone. Nothing is written back to the source. Tapping the first card on Today opens the calendar on that task's day; the ⋯ still opens done and snooze.
 Tests: 396 passed (AC25.1 and AC25.2 failed first; the old "synced task patch is 404" test now checks for 400 on anything but a title), ruff clean on touched files, iOS typecheck passed. Migration 0014 runs on start.
+
+## 2026-12-02: tab bar stays put when typing
+What: the tab bar ignores the keyboard safe area, so it stays at the bottom behind the keyboard instead of riding up with it when the agent prompt box is focused. The composer drops its tab bar gap while typing.
+Tests: iOS typecheck passed. No backend change.

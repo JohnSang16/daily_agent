@@ -84,7 +84,8 @@ struct AgentView: View {
                     if let target { withAnimation(Theme.spring) { proxy.scrollTo(target, anchor: .bottom) } }
                 }
             }
-            composer.padding(.bottom, 72)  // clear of the tab bar
+            composer.padding(.bottom, typing ? 8 : 72)  // clear of the tab bar, which hides behind the keyboard
+                .animation(Theme.spring, value: typing)
         }
         .scaleEffect(showChats && !reduceMotion ? 0.94 : 1, anchor: .leading)
         .offset(x: showChats ? -panelWidth * 0.7 : 0)
