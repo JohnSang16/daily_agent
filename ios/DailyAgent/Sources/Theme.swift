@@ -134,6 +134,8 @@ struct BigTitle: View {
 /// Title on the left with an optional line under it, round buttons on the right, bottoms aligned.
 struct ScreenHeader<Under: View, Trailing: View>: View {
     let title: String
+    /// Long press on the title, Today uses it for settings so the header matches the preview.
+    var hold: (() -> Void)? = nil
     @ViewBuilder var under: Under
     @ViewBuilder var trailing: Trailing
 
@@ -141,6 +143,8 @@ struct ScreenHeader<Under: View, Trailing: View>: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
                 BigTitle(text: title)
+                    .onLongPressGesture { hold?() }
+                    .accessibilityActions { if let hold { Button("settings", action: hold) } }
                 under
             }
             Spacer(minLength: 8)
