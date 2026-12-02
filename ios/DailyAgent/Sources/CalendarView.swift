@@ -5,7 +5,6 @@ struct CalendarView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var selected = dayString(Date())
     @State private var editing: AgendaItem?
-    @State private var sheetTask: RankedTask?
     @State private var checked: [Int: UUID] = [:]  // ticked, waiting to be marked done
 
     private let hour: CGFloat = 44  // points per hour on the timeline
@@ -48,8 +47,8 @@ struct CalendarView: View {
         .task { await state.loadWeek() }
         .onAppear { if let d = state.calendarDay { selected = d } }
         .onChange(of: selected) { _, d in state.calendarDay = d }
+        .onChange(of: state.calendarDay) { _, d in if let d { withAnimation(Theme.spring) { selected = d } } }
         .sheet(item: $editing) { it in EditItemSheet(item: it).environmentObject(state) }
-        .sheet(item: $sheetTask) { t in TaskSheet(task: t).environmentObject(state) }
     }
 
     /// The month as a heatmap: shade is how busy, an outline is something due, today in orange.
@@ -198,16 +197,12 @@ struct CalendarView: View {
         .overlay(alignment: .top) { if !first { Rectangle().fill(Theme.hair).frame(height: 0.5) } }
         .contentShape(Rectangle())
         .onTapGesture { toggle(it.backendId) }
-        .onLongPressGesture {
-            if it.source == "manual" { editing = it } else { sheetTask = state.weekTasks.first { $0.id == it.backendId } }
-        }
+        .onLongPressGesture { editing = it }
         .sensoryFeedback(.selection, trigger: on)
         .accessibilityElement(children: .combine)
         .accessibilityValue(on ? "done" : "not done")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: "edit") {
-            if it.source == "manual" { editing = it } else { sheetTask = state.weekTasks.first { $0.id == it.backendId } }
-        }
+        .accessibilityAction(named: "edit") { editing = it }
     }
 
     private func toggle(_ id: Int) {
@@ -343,13 +338,16 @@ struct EditItemSheet: View {
     }
 
     private var canSave: Bool { !saving && !title.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var synced: Bool { item.source != "manual" }  // spec 25: only the title, and only here
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            sheetTitle(item.isTask ? "Edit task" : "Edit event")
+            sheetTitle(synced ? "Rename task" : item.isTask ? "Edit task" : "Edit event")
             TextField("title", text: $title).font(.geist(size: 16)).foregroundStyle(Theme.title)
                 .padding(.horizontal, 18).frame(minHeight: 48).glass(Capsule())
-            if item.isTask {
+            if synced {
+                Text("from \(item.source). the new name stays in the app.").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
+            } else if item.isTask {
                 DatePicker("due", selection: $when, displayedComponents: [.date, .hourAndMinute])
                     .foregroundStyle(Theme.body)
             } else {
@@ -358,7 +356,7 @@ struct EditItemSheet: View {
             }
             if failed { Text("could not save. check the connection.").font(.geist(size: 12.5)).foregroundStyle(Theme.secondary) }
             PillButton(label: saving ? "saving" : "save", primary: true, enabled: canSave, feedback: .success) { Task { await save() } }
-            PillButton(label: "delete", feedback: .warning) { confirmDelete = true }
+            if !synced { PillButton(label: "delete", feedback: .warning) { confirmDelete = true } }
             Spacer()
         }
         .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
@@ -379,7 +377,8 @@ struct EditItemSheet: View {
         saving = true; failed = false
         defer { saving = false }
         var body: [String: Any] = ["title": name]
-        if item.isTask {
+        if synced {
+        } else if item.isTask {
             body["due"] = isoString(when)
         } else {
             body["start"] = isoString(when)
