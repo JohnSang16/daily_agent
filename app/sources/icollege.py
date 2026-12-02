@@ -32,7 +32,7 @@ def _field(block: str, key: str) -> str:
 def parse_feed(text: str, now: datetime, keep_overdue_days: int = 14) -> list[TaskIn]:
     """Future due items, plus ones missed in the last keep_overdue_days (they show as overdue)."""
     text = re.sub(r"\r?\n[ \t]", "", text)  # unfold wrapped lines
-    out = []
+    out: dict[tuple, TaskIn] = {}
     for blk in text.split("BEGIN:VEVENT")[1:]:
         summary, loc, start = (
             _field(blk, "SUMMARY"),
@@ -49,13 +49,18 @@ def parse_feed(text: str, now: datetime, keep_overdue_days: int = 14) -> list[Ta
         if due <= now - timedelta(days=keep_overdue_days):
             continue
         title = SUFFIX.sub("", summary).strip()
-        if m.group(1).lower().startswith("availability"):
+        closes = m.group(1).lower().startswith("availability")
+        # a quiz often has a due and an availability end at the same moment: one task, the due wins
+        key = (title, loc, due)
+        if closes and key in out:
+            continue
+        if closes:
             title += " (closes)"
         if loc:
             title += f" ({loc[:40]})"
         link = _link(_field(blk, "DESCRIPTION"))
-        out.append(TaskIn(title=title, scope=SCOPE, source_ref=link, due_at=due))
-    return out
+        out[key] = TaskIn(title=title, scope=SCOPE, source_ref=link, due_at=due)
+    return list(out.values())
 
 
 def http_feed_fetch(http, url_path: str) -> Callable[[], str]:
