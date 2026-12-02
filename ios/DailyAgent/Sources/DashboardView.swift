@@ -211,13 +211,10 @@ struct HeroCard: View {
                             .foregroundStyle(started == nil && task.atRisk ? Theme.accent : Theme.title)
                         Spacer()
                         // obvious target for done, snooze and the rest
-                        HStack(spacing: 5) {
-                            Text("options").font(.geist(size: 13, weight: .medium))
-                            Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(Theme.title)
-                        .padding(.horizontal, 12).frame(height: 30)
-                        .background(Capsule().fill(Theme.card2))
+                        Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.title)
+                            .frame(width: 34, height: 30)
+                            .background(Capsule().fill(Theme.card2))
                         .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
                     }
                     .contentShape(Rectangle())
@@ -257,7 +254,7 @@ struct HeroCard: View {
     }
 }
 
-/// Input goals as three small rings: tap one to log a rep, press and hold to take one off or remove it.
+/// Input goals as three small rings: tap one to log a rep (tap a full one to undo), press and hold to take one off or remove it.
 struct RepsCard: View {
     @EnvironmentObject var state: AppState
     @State private var adding = false
@@ -271,7 +268,8 @@ struct RepsCard: View {
             HStack(spacing: 4) {
                 ForEach(Array(inputs.prefix(3).enumerated()), id: \.element.id) { i, g in
                     let done = (g.today ?? 0) >= g.target
-                    Button { Task { await state.logInput(g, count: (g.today ?? 0) + 1) } } label: {
+                    // tap again once it's full to take it back
+                    Button { Task { await state.logInput(g, count: (g.today ?? 0) + (done ? -1 : 1)) } } label: {
                         VStack(spacing: 4) {
                             Ring(size: 34, stroke: 2, fraction: Double(g.today ?? 0) / Double(max(g.target, 1)), color: colors[i], label: done ? "✓" : "")
                             Text(g.name.split(separator: " ").first.map(String.init) ?? g.name).font(.geist(size: 10.5)).foregroundStyle(Theme.tertiary)
@@ -281,7 +279,7 @@ struct RepsCard: View {
                     }
                     .buttonStyle(PressStyle())
                     .sensoryFeedback(.impact(weight: .light), trigger: g.today)
-                    .accessibilityLabel("log \(g.name)")
+                    .accessibilityLabel(done ? "undo \(g.name)" : "log \(g.name)")
                     .contextMenu {
                         Button("take one off", systemImage: "minus") { Task { await state.logInput(g, count: (g.today ?? 0) - 1) } }
                         Button("remove", systemImage: "trash", role: .destructive) { removing = g }
