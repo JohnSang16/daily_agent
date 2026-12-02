@@ -29,7 +29,7 @@ struct RootView: View {
             }
             .transition(.opacity.combined(with: .scale(scale: 0.985)))
             .id(screen)
-            tabBar
+            tabBar.ignoresSafeArea(.keyboard)  // stays at the bottom, behind the keyboard, instead of riding up with it
         }
         .overlay(alignment: .top) {
             if let t = state.toast {
