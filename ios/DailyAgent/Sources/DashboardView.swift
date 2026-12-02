@@ -14,7 +14,7 @@ struct DashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ScreenHeader(title: title) {
+                ScreenHeader(title: title, hold: { state.jumpTo = .settings }) {
                     StreakChip(days: CheckinGate.streak)
                 } trailing: {
                     RoundButton(icon: "sunrise", tint: CheckinGate.due ? Theme.title : Theme.accent,
@@ -22,7 +22,6 @@ struct DashboardView: View {
                         withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true }
                     }
                     ThemeToggle()
-                    RoundButton(icon: "gearshape", label: "settings") { state.jumpTo = .settings }
                 }
                 .reveal(0)
                 WeekStrip().padding(.top, 4).reveal(1)
