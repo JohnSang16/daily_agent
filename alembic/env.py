@@ -10,7 +10,8 @@ config = context.config
 
 from app.config import Settings  # noqa: E402
 
-config.set_main_option("sqlalchemy.url", Settings().database_url)
+if not config.get_main_option("sqlalchemy.url"):  # migrate() passes its own
+    config.set_main_option("sqlalchemy.url", Settings().database_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

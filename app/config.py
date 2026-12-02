@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     deadline_notes_globs: str = "career/faang-prep/oa-tracker.md,career/school/*"
     ask_llm_blocked_globs: str = "cox/*"  # searchable, but text never sent to the LLM
     sync_interval_minutes: int = 0  # 0 = off. Set 15 to sync on a timer while the app runs locally
+    auto_migrate: bool = True  # spec 24: alembic upgrade head on start
 
     @field_validator("user_timezone")
     @classmethod
