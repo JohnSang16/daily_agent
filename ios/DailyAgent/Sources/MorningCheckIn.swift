@@ -322,73 +322,133 @@ struct Breath: View {
 /// The dream life board: photos you pick from your library, kept only on this phone. Swipe through them.
 struct VisionBoard: View {
     let lines: [String]
-    @State private var images: [UIImage] = VisionStore.load()
+    @State private var photos: [VisionStore.Photo] = VisionStore.load()
     @State private var picks: [PhotosPickerItem] = []
+    @State private var captioning: VisionStore.Photo?
+    @State private var caption = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
-                // one row until there are enough photos to fill two, so an empty board leaves no hole
-                LazyHGrid(rows: Array(repeating: GridItem(.fixed(150), spacing: 10), count: images.count < 4 ? 1 : 2), spacing: 10) {
-                    ForEach(images.indices, id: \.self) { i in
-                        Image(uiImage: images[i]).resizable().scaledToFill().frame(width: 112, height: 150)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .rotationEffect(.degrees([-2, 1.5, -1, 2][i % 4]))
-                            .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
-                            .accessibilityLabel("vision board photo \(i + 1)")
+                // like the preview: a tall photo, then two stacked, repeating. Same order every day.
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, col in
+                        VStack(spacing: 10) { ForEach(col) { tile($0, tall: col.count == 1 && photos.count >= 4) } }
                     }
-                    PhotosPicker(selection: $picks, maxSelectionCount: 30, matching: .images) {
+                    PhotosPicker(selection: $picks, maxSelectionCount: 40, selectionBehavior: .ordered, matching: .images) {
                         VStack(spacing: 6) {
                             Image(systemName: "plus").font(.system(size: 20, weight: .light))
-                            Text(images.isEmpty ? "add your board" : "add").font(.geist(size: 12.5))
+                            Text(photos.isEmpty ? "add your board" : "add").font(.geist(size: 12.5))
                         }
                         .foregroundStyle(Theme.secondary).frame(width: 112, height: 150)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
                     }
                     .accessibilityLabel("add photos to your vision board")
                 }
-                .padding(.horizontal, 28).padding(.vertical, 8)
+                .padding(.horizontal, 28).padding(.vertical, 10)
             }
             .padding(.horizontal, -28)
             .onChange(of: picks) { _, items in
                 Task {
-                    for item in items {
-                        if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) { VisionStore.add(img); images.append(img) }
+                    for item in items {  // in the order you tapped them
+                        if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) { VisionStore.add(img) }
                     }
                     picks = []
+                    photos = VisionStore.load()
                 }
             }
-            if images.isEmpty {
+            if photos.isEmpty {
                 ForEach(lines, id: \.self) { l in
                     Text(l).font(.geist(size: 26, weight: .light)).tracking(-0.4).foregroundStyle(Theme.title)
                         .fixedSize(horizontal: false, vertical: true)  // wrap, never cut off
                 }
             } else {
-                Text("swipe through it · \(images.count) pictures").font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
+                Text("swipe through it · \(photos.count) pictures · hold one to caption or remove it")
+                    .font(.geist(size: 12.5)).foregroundStyle(Theme.tertiary)
             }
         }
+        .alert("caption", isPresented: Binding(get: { captioning != nil }, set: { if !$0 { captioning = nil } })) {
+            TextField("japan summer 2027", text: $caption)
+            Button("save") { if let p = captioning { VisionStore.setCaption(caption, for: p); photos = VisionStore.load() } }
+            Button("cancel", role: .cancel) {}
+        }
+    }
+
+    /// Photos 0, 3, 6... stand tall on their own, the two after each sit stacked.
+    private var columns: [[VisionStore.Photo]] {
+        guard photos.count >= 4 else { return photos.map { [$0] } }
+        var out: [[VisionStore.Photo]] = [], i = 0
+        while i < photos.count {
+            out.append([photos[i]]); i += 1
+            if i < photos.count { out.append(Array(photos[i..<min(i + 2, photos.count)])); i += 2 }
+        }
+        return out
+    }
+
+    private func tile(_ p: VisionStore.Photo, tall: Bool) -> some View {
+        let k = photos.firstIndex(of: p) ?? 0
+        return Image(uiImage: p.image).resizable().scaledToFill()
+            .frame(width: tall ? 150 : 112, height: tall ? 310 : 150)
+            .overlay(alignment: .bottomLeading) {
+                if !p.caption.isEmpty {
+                    Text(p.caption).font(.geist(size: 17)).foregroundStyle(.white).padding(10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .background(LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .bottom, endPoint: .center))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hair, lineWidth: 0.5))
+            .rotationEffect(.degrees([-2, 1.5, -1, 2][k % 4]))
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
+            .contextMenu {
+                Button("caption") { caption = p.caption; captioning = p }
+                Button("remove", role: .destructive) { VisionStore.remove(p); photos = VisionStore.load() }
+            }
+            .accessibilityLabel(p.caption.isEmpty ? "vision board photo \(k + 1)" : p.caption)
     }
 }
 
 /// Vision board photos, shrunk and saved in the app's own folder. Never uploaded anywhere.
 enum VisionStore {
+    struct Photo: Identifiable, Equatable {
+        let id: String  // the file name, which also keeps the order
+        let image: UIImage
+        let caption: String
+    }
+
     private static var dir: URL {
         let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("vision", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }
+    private static var captions: [String: String] { UserDefaults.standard.dictionary(forKey: "vision.captions") as? [String: String] ?? [:] }
 
-    static func load() -> [UIImage] {
+    static func load() -> [Photo] {
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        return files.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { UIImage(contentsOfFile: $0.path) }
+        let caps = captions
+        return files.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { f in
+            UIImage(contentsOfFile: f.path).map { Photo(id: f.lastPathComponent, image: $0, caption: caps[f.lastPathComponent] ?? "") }
+        }
     }
 
     static func add(_ img: UIImage) {
         let scale = min(1, 720 / max(img.size.width, img.size.height))
         let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
         let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-        let name = String(format: "%013.0f.jpg", Date().timeIntervalSince1970 * 1000)
+        // nanoseconds: several photos added in one go still sort in the order picked
+        let name = String(format: "%019.0f.jpg", Date().timeIntervalSince1970 * 1_000_000_000)
         try? small.jpegData(compressionQuality: 0.75)?.write(to: dir.appendingPathComponent(name), options: .completeFileProtection)
+    }
+
+    static func setCaption(_ text: String, for p: Photo) {
+        var c = captions
+        c[p.id] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        UserDefaults.standard.set(c, forKey: "vision.captions")
+    }
+
+    static func remove(_ p: Photo) {
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent(p.id))
+        setCaption("", for: p)
     }
 }
 
