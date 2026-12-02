@@ -225,6 +225,9 @@ check(nextStreak(last: "d2", today: "d3", yesterday: "d2", count: 4) == 5 && nex
       && nextStreak(last: "d1", today: "d3", yesterday: "d2", count: 9) == 1 && nextStreak(last: nil, today: "d3", yesterday: "d2", count: 0) == 1, "streak counts days in a row")
 check(liveStreak(last: "d1", today: "d3", yesterday: "d2", count: 9) == 0 && liveStreak(last: "d2", today: "d3", yesterday: "d2", count: 9) == 9, "missed day shows no streak")
 check(streakTier(2) == 0 && streakTier(3) == 1 && streakTier(7) == 2 && streakTier(14) == 3 && streakTier(30) == 4, "streak tiers")
+check(monthlyNeedCents(remaining: 60_000, daysLeft: 122) == 15_000 && monthlyNeedCents(remaining: 5_050, daysLeft: 10) == 5_100
+      && monthlyNeedCents(remaining: -10, daysLeft: 30) == 0, "monthly need to hit a goal")
+check(onTrack(fraction: 0.5, elapsed: 0.4) && !onTrack(fraction: 0.2, elapsed: 0.6) && onTrack(fraction: 0, elapsed: -1), "goal on track")
 
 print(failures == 0 ? "all checks passed" : "\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

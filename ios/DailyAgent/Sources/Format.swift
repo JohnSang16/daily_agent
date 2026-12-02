@@ -517,3 +517,13 @@ func liveStreak(last: String?, today: String, yesterday: String, count: Int) -> 
 
 /// 0 under 3 days, 1 at 3, 2 at 7, 3 at 14, 4 at 30.
 func streakTier(_ days: Int) -> Int { [3, 7, 14, 30].filter { days >= $0 }.count }
+
+/// What to put away each month to hit a goal on time, rounded up to the dollar.
+func monthlyNeedCents(remaining: Int, daysLeft: Int) -> Int {
+    guard remaining > 0 else { return 0 }
+    let months = max(Double(daysLeft) / 30.44, 1)
+    return Int((Double(remaining) / months / 100).rounded(.up)) * 100
+}
+
+/// On track while the saved share keeps up with the share of the time gone.
+func onTrack(fraction: Double, elapsed: Double) -> Bool { fraction + 0.001 >= min(max(elapsed, 0), 1) }

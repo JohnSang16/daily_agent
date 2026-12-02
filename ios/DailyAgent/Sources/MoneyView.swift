@@ -907,20 +907,47 @@ struct GoalsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
-            if let s = state.moneyGoals?.stretch { StretchCard(goal: s).reveal(0) }
+            if let t = total { gauge(t).reveal(0) }
             budget.reveal(1)
-            goals.reveal(2)
+            if let s = state.moneyGoals?.stretch { StretchCard(goal: s).reveal(2) }
+            goals.reveal(3)
         }
         .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: cats).environmentObject(state) }
         .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: cats).environmentObject(state) }
     }
 
     private var cats: [String] { state.summary?.categories.map(\.category) ?? [] }
+    /// The overall budget: the TOTAL one if set, else every category added up.
+    private var total: BudgetGoal? {
+        if let t = state.budgets.first(where: { $0.category == "TOTAL" }) { return t }
+        guard !state.budgets.isEmpty else { return nil }
+        return BudgetGoal(category: "TOTAL", limitCents: state.budgets.map(\.limitCents).reduce(0, +),
+                          spentCents: state.budgets.map(\.spentCents).reduce(0, +))
+    }
+
+    private func gauge(_ t: BudgetGoal) -> some View {
+        let left = t.limitCents - t.spentCents
+        let spent = Double(t.spentCents) / Double(max(t.limitCents, 1))
+        let month: String = { let f = DateFormatter(); f.dateFormat = "MMMM"; return f.string(from: Date()).lowercased() }()
+        return VStack(spacing: 4) {
+            ZStack(alignment: .bottom) {
+                ArcGauge(fraction: spent, over: left < 0)
+                VStack(spacing: 2) {
+                    Text(dollars(abs(left))).font(.system(size: 40, weight: .light)).tracking(-1).monospacedDigit()
+                        .foregroundStyle(left < 0 ? Theme.accent : Theme.title).contentTransition(.numericText())
+                    Text(left < 0 ? "over budget in \(month)" : "left to spend in \(month)").font(.system(size: 13.5)).foregroundStyle(Theme.secondary)
+                }
+            }
+            Text("\(dollars(t.spentCents)) of \(dollars(t.limitCents)) spent").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
 
     private var budget: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                sectionLabel("budget")
+                sectionLabel("budgets")
                 Spacer()
                 Button { adding = true } label: { Text("+ add").font(.system(size: 13)).foregroundStyle(Theme.title).frame(minHeight: 44) }
                     .buttonStyle(PressStyle())
@@ -928,22 +955,24 @@ struct GoalsView: View {
             if state.budgets.isEmpty {
                 Text("no budget yet.").font(.system(size: 14)).foregroundStyle(Theme.secondary)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .leading), count: 3), spacing: 18) {
-                ForEach(state.budgets) { g in
-                    let left = g.limitCents - g.spentCents
-                    Button { editing = g } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            // over budget is said in red now, at John's request: the real negative
-                            // number instead of the word "over" (a deliberate break from the
-                            // monochrome rule, for this one spot only)
-                            (Text(dollars(left)).font(.system(size: 24)).foregroundColor(left >= 0 ? Theme.title : .red)
-                                + Text(" / \(dollars(g.limitCents))").font(.system(size: 13)).foregroundColor(Theme.body))
-                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                            Text(categoryLabel(g.category)).font(.system(size: 13)).foregroundStyle(Theme.body).lineLimit(1)
-                            Bar(fraction: max(Double(left), 0) / Double(max(g.limitCents, 1)), strong: true).padding(.top, 4)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(PressStyle())
-                }
+            ForEach(state.budgets.filter { $0.category != "TOTAL" }) { g in
+                let left = g.limitCents - g.spentCents
+                Button { editing = g } label: {
+                    HStack(spacing: 14) {
+                        CategoryIcon(category: g.category)
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(categoryLabel(g.category)).font(.system(size: 15)).foregroundStyle(Theme.title).lineLimit(1)
+                                Spacer()
+                                Text(left >= 0 ? "\(dollars(left)) left" : "\(dollars(-left)) over").font(.system(size: 14)).monospacedDigit()
+                                    .foregroundStyle(left >= 0 ? Theme.title : Theme.accent)
+                            }
+                            Bar(fraction: min(Double(g.spentCents) / Double(max(g.limitCents, 1)), 1), strong: left >= 0)
+                            Text("\(dollars(g.spentCents)) of \(dollars(g.limitCents))").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                        }
+                    }
+                    .padding(.vertical, 10).contentShape(Rectangle())
+                }.buttonStyle(PressStyle())
             }
         }
     }
@@ -993,10 +1022,40 @@ struct GoalsView: View {
                     .font(.system(size: 14)).monospacedDigit().foregroundStyle(Theme.title)
             }
             Bar(fraction: g.fraction, strong: true)
-            Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off" : "\(dollars(g.targetCents - g.currentCents)) to go · \(Int((g.fraction * 100).rounded()))%")
-                .font(.system(size: 12)).foregroundStyle(Theme.body)
+            HStack(spacing: 8) {
+                if !g.met, !cards, let start = g.start.flatMap(dueDate), let due = dueDate(g.due) {
+                    let track = onTrack(fraction: g.fraction, elapsed: Date().timeIntervalSince(start) / max(due.timeIntervalSince(start), 1))
+                    Text(track ? "on track" : "behind").font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(track ? Theme.body : Theme.accent)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(track ? Theme.raised : Theme.accent.opacity(0.14)))
+                }
+                Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
+                     : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
+                    .font(.system(size: 12)).foregroundStyle(Theme.body)
+            }
         }
         .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Half a ring, filling left to right with what's spent. Orange once it runs over.
+struct ArcGauge: View {
+    let fraction: Double
+    let over: Bool
+    @State private var shown = false
+
+    var body: some View {
+        ZStack {
+            Circle().trim(from: 0.5, to: 1).stroke(Theme.raised, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+            Circle().trim(from: 0.5, to: 0.5 + 0.5 * min(max(shown ? fraction : 0, 0.001), 1))
+                .stroke(over ? Theme.accent : Theme.title, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+        }
+        .frame(width: 250, height: 250)
+        .frame(height: 140, alignment: .top).clipped()
+        .padding(.top, 8)
+        .animation(Theme.spring, value: fraction)
+        .onAppear { withAnimation(Theme.spring.delay(0.1)) { shown = true } }
     }
 }
