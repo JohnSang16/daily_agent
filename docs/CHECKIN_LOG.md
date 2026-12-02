@@ -176,3 +176,7 @@ Next step: on the host Mac, `uv run alembic upgrade head` and restart. Google ca
 What: settings has "reconnect google" when the host sets `GOOGLE_IOS_CLIENT_ID`. The phone signs in with PKCE in Apple's sheet and sends only the code; `POST /google/connect` trades it through the guarded client and saves the token file (600) with the iOS client id, and refreshes then use that client with no secret. Same two read only scopes.
 Tests: 387 passed (AC22.1 to AC22.5 failed first), ruff clean on touched files, iOS typecheck and Checks/main.swift passed (pkce test vector, redirect scheme, auth url, state check).
 Next step: create the iOS OAuth client in Google Cloud for `com.johnsang.dailyagent`, set `GOOGLE_IOS_CLIENT_ID` on the host, restart. Publishing the Google Cloud app stops the weekly expiry altogether.
+
+## 2026-12-02: phone feedback, round 2
+What: money overview gets a 7d, 30d, all toggle (chart from 400 days of daily totals, where it went refetched per range), a Supabase brand mark, savings goals show one season at a time with a picker, Today fills the screen with a one line footer, the hero card's › is an "options" pill, the check in also opens on the first foreground of a new day, and the dream life board always shows.
+Tests: iOS typecheck and Checks/main.swift passed. Previewed with the offscreen render and approved by John. No backend change.
