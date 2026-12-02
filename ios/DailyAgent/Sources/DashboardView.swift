@@ -204,22 +204,23 @@ struct HeroCard: View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             let left = started.map { max(length - ctx.date.timeIntervalSince($0), 0) }
             VStack(alignment: .leading, spacing: 10) {
-                Button(action: open) {
-                    HStack {
-                        Text(started != nil ? "in block" : task.atRisk ? "first · at risk" : "first")
-                            .font(.geist(size: 13, weight: .medium))
-                            .foregroundStyle(started == nil && task.atRisk ? Theme.accent : Theme.title)
-                        Spacer()
-                        // obvious target for done, snooze and the rest
+                HStack {
+                    Text(started != nil ? "in block" : task.atRisk ? "first · at risk" : "first")
+                        .font(.geist(size: 13, weight: .medium))
+                        .foregroundStyle(started == nil && task.atRisk ? Theme.accent : Theme.title)
+                    Spacer()
+                    // obvious target for done, snooze and the rest
+                    Button(action: open) {
                         Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.title)
                             .frame(width: 34, height: 30)
                             .background(Capsule().fill(Theme.card2))
-                        .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
+                            .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(PressStyle()).accessibilityLabel("options for \(task.title)")
                 }
-                .buttonStyle(PressStyle()).accessibilityLabel("options for \(task.title)")
+                .frame(height: 30)
                 Text(task.title).font(.geist(size: 20, weight: .medium)).tracking(-0.4).lineSpacing(2)
                     .foregroundStyle(Theme.title).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
@@ -240,6 +241,16 @@ struct HeroCard: View {
                         if started != nil { withAnimation(Theme.spring) { started = nil } } else { open() }
                     }
                 }
+            }
+            // tapping the card (not its buttons) opens the calendar on the day the task lives
+            .contentShape(Rectangle())
+            .onTapGesture {
+                state.calendarDay = localDay(task.dueAt) ?? dayString(Date())
+                state.jumpTo = .calendar
+            }
+            .accessibilityAction(named: "show in calendar") {
+                state.calendarDay = localDay(task.dueAt) ?? dayString(Date())
+                state.jumpTo = .calendar
             }
         }
         .card()

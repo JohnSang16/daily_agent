@@ -103,6 +103,8 @@ def sync_tasks(
         )
         if t.importance is None:
             new["importance"] = it.importance
+        if t.locally_titled:  # renamed in the app: keeps its name (spec 25)
+            del new["title"]
         if any(getattr(t, k) != v for k, v in new.items()):
             for k, v in new.items():
                 setattr(t, k, v)

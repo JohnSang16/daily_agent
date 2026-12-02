@@ -67,6 +67,9 @@ class Task(Base):
     status: Mapped[str] = mapped_column(String, default="open")  # open, done, gone
     snoozed_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     locally_done: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    locally_titled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0"
+    )  # spec 25
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
     review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)

@@ -59,7 +59,9 @@ def test_AC10a_1_manual_task_and_event_roundtrip(tmp_path):
 
 def test_patch_manual_task_and_event(tmp_path):
     app, c = build(tmp_path)
-    t = c.post("/items", headers=H, json={"kind": "task", "title": "Call mom", "due": "2026-11-17"}).json()
+    t = c.post(
+        "/items", headers=H, json={"kind": "task", "title": "Call mom", "due": "2026-11-17"}
+    ).json()
     e = c.post(
         "/items",
         headers=H,
@@ -71,11 +73,18 @@ def test_patch_manual_task_and_event(tmp_path):
         },
     ).json()
 
-    r = c.patch(f"/items/{t['id']}", headers=H, json={"title": "Call mom back", "due": "2026-11-18"})
+    r = c.patch(
+        f"/items/{t['id']}", headers=H, json={"title": "Call mom back", "due": "2026-11-18"}
+    )
     assert r.status_code == 200
     r = c.patch(
-        f"/items/{e['id']}", headers=H,
-        json={"title": "Dentist (moved)", "start": "2026-11-17T17:00:00Z", "end": "2026-11-17T18:00:00Z"},
+        f"/items/{e['id']}",
+        headers=H,
+        json={
+            "title": "Dentist (moved)",
+            "start": "2026-11-17T17:00:00Z",
+            "end": "2026-11-17T18:00:00Z",
+        },
     )
     assert r.status_code == 200
 
@@ -90,12 +99,27 @@ def test_cannot_patch_other_sources(tmp_path):
     app, c = build(tmp_path)
     with app.state.session_factory() as db:
         sync_tasks(
-            db, "obsidian", "a.md",
-            [TaskIn(title="Essay", scope="a.md", source_ref="x", due_date=datetime(2026, 11, 20).date())],
-            NOW, NY,
+            db,
+            "obsidian",
+            "a.md",
+            [
+                TaskIn(
+                    title="Essay",
+                    scope="a.md",
+                    source_ref="x",
+                    due_date=datetime(2026, 11, 20).date(),
+                )
+            ],
+            NOW,
+            NY,
         )
         tid = db.scalars(select(Task.id)).first()
-    assert c.patch(f"/items/task-{tid}", headers=H, json={"title": "hacked"}).status_code == 404
+    # spec 25: a synced task may be renamed, nothing else
+    assert c.patch(f"/items/task-{tid}", headers=H, json={"due": "2026-11-21"}).status_code == 400
+    assert (
+        c.patch(f"/items/task-{tid}", headers=H, json={"title": "x", "importance": 5}).status_code
+        == 400
+    )
 
 
 def test_AC10a_2_cannot_delete_other_sources(tmp_path):
@@ -236,3 +260,60 @@ def test_AC10a_8_migration(tmp_path):
     insp = inspect(create_engine(env["DATABASE_URL"]))
     assert "daily_goal" in insp.get_table_names()
     assert "locally_done" in {c["name"] for c in insp.get_columns("tasks")}
+
+
+def _synced(app, title="ENGL 1102 Essay 2 Final Draft Submission"):
+    with app.state.session_factory() as db:
+        sync_tasks(
+            db,
+            "icollege",
+            "feed",
+            [
+                TaskIn(
+                    title=title,
+                    scope="feed",
+                    source_ref="x",
+                    due_date=datetime(2026, 11, 17).date(),
+                )
+            ],
+            NOW,
+            NY,
+        )
+        return db.scalars(select(Task)).one().id
+
+
+def test_AC25_1_rename_synced_task_title_only(tmp_path):
+    app, c = build(tmp_path)
+    tid = _synced(app)
+    assert c.patch(f"/items/task-{tid}", headers=H, json={"due": "2026-11-18"}).status_code == 400
+    assert c.patch(f"/items/task-{tid}", headers=H, json={"title": "Essay 2"}).status_code == 200
+    assert "Essay 2" in titles(today(c))
+
+
+def test_AC25_2_renamed_title_survives_sync(tmp_path):
+    app, c = build(tmp_path)
+    tid = _synced(app)
+    c.patch(f"/items/task-{tid}", headers=H, json={"title": "Essay 2"})
+    with app.state.session_factory() as db:
+        sync_tasks(
+            db,
+            "icollege",
+            "feed",
+            [
+                TaskIn(
+                    title="ENGL 1102 Essay 2 Final Draft Submission",
+                    scope="feed",
+                    source_ref="y",
+                    due_date=datetime(2026, 11, 17).date(),
+                )
+            ],
+            NOW,
+            NY,
+        )
+        t = db.get(Task, tid)
+        assert t.title == "Essay 2" and t.source_ref == "y"
+
+
+def test_AC25_3_synced_event_still_not_editable(tmp_path):
+    app, c = build(tmp_path)
+    assert c.patch("/items/event-999", headers=H, json={"title": "x"}).status_code == 404

@@ -117,9 +117,16 @@ def patch_item(item_id: str, body: ItemPatch, request: Request, clock: Clock = D
     tz = request.app.state.settings.user_timezone
     with request.app.state.session_factory() as db:
         row = db.get(model, int(num)) if model and num.isdigit() else None
-        if row is None or row.source != "manual":  # only items made here can be edited here
-            raise HTTPException(404, "not found")
         fields = body.model_dump(exclude_unset=True)
+        synced_task = row is not None and kind == "task" and row.source != "manual"
+        if row is None or (row.source != "manual" and not synced_task):
+            raise HTTPException(404, "not found")  # synced events stay read only
+        if synced_task:  # spec 25: a synced task can only be renamed, here only
+            if set(fields) != {"title"} or body.title is None:
+                raise HTTPException(400, "synced tasks can only change their title")
+            row.title, row.locally_titled, row.updated_at = body.title, True, clock.now()
+            db.commit()
+            return {"id": item_id}
         if body.title is not None:
             row.title = body.title
         if kind == "task":
