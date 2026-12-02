@@ -228,7 +228,7 @@ check(streakTier(2) == 0 && streakTier(3) == 1 && streakTier(7) == 2 && streakTi
 check(monthlyNeedCents(remaining: 60_000, daysLeft: 122) == 15_000 && monthlyNeedCents(remaining: 5_050, daysLeft: 10) == 5_100
       && monthlyNeedCents(remaining: -10, daysLeft: 30) == 0, "monthly need to hit a goal")
 check(onTrack(fraction: 0.5, elapsed: 0.4) && !onTrack(fraction: 0.2, elapsed: 0.6) && onTrack(fraction: 0, elapsed: -1), "goal on track")
-check(brandMark("SPOTIFY USA") == "brand-spotify" && brandMark("Shell Oil 123") == "brand-shell" && brandMark("Kroger") == nil, "brand marks")
+check(brandMark("SPOTIFY USA") == "brand-spotify" && brandMark("Shell Oil 123") == "brand-shell" && brandMark("Kroger") == nil && brandMark("Supabase") == "brand-supabase", "brand marks")
 let nyc = TimeZone(identifier: "America/New_York")!
 let noon = parseISO("2026-12-01T17:00:00Z")!
 check(shortWhen("2026-12-03T14:30:00Z", now: noon, tz: nyc) == "thu 9:30 am" && shortWhen("2026-12-02T04:59:00Z", now: noon, tz: nyc) == "today 11:59 pm", "short when")

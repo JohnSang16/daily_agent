@@ -32,6 +32,7 @@ final class AppState: ObservableObject {
     @Published var budgets: [BudgetGoal] = []
     @Published var moneyGoals: MoneyGoals?
     @Published var moneyTab: MoneyTab = .overview
+    @Published var spendDays = 30  // the overview's range: 7, 30, or 0 for all time
     /// set to switch screens from inside a screen (the dashboard stretch card opens money goals)
     @Published var jumpTo: Screen?
     @Published var calendarDay: String?  // the day the calendar opens on, when a week strip day was tapped
@@ -307,7 +308,7 @@ final class AppState: ObservableObject {
     /// Everything the money screen shows, fetched side by side.
     func loadAllMoney() async {
         await call { c in
-            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 60, categoryDays: 30))
+            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 400, categoryDays: spendCategoryDays))
             async let b: [BudgetGoal] = c.get("/budgets")
             async let bk: Banks = c.get("/banks")
             async let p: TxnPage = c.get("/transactions", query: [URLQueryItem(name: "limit", value: "100")])
@@ -318,6 +319,13 @@ final class AppState: ObservableObject {
             let (s1, b1, bk1, p1, r1, inc1, g1) = try await (s, b, bk, p, r, inc, g)
             summary = s1; budgets = b1; banks = bk1; page = p1; recurring = r1; incomeRows = inc1.transactions; moneyGoals = g1
         }
+    }
+
+    private var spendCategoryDays: Int { spendDays == 0 ? 20000 : spendDays }
+
+    /// The range toggle: the chart already has 400 days, only where it went needs a refetch.
+    func loadSpend() async {
+        await call { c in summary = try await c.get("/money/summary", query: moneyQuery(dailyDays: 400, categoryDays: spendCategoryDays)) }
     }
 
     func loadMoneyGoals() async {
@@ -331,7 +339,7 @@ final class AppState: ObservableObject {
 
     private func loadOverview() async {
         await call { c in
-            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 60, categoryDays: 30))
+            async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 400, categoryDays: spendCategoryDays))
             async let b: [BudgetGoal] = c.get("/budgets")
             let (s1, b1) = try await (s, b)
             summary = s1; budgets = b1

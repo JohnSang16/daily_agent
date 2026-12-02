@@ -22,7 +22,7 @@ struct MorningCheckIn: View {
     private var steps: [Step] {
         var s: [Step] = [.hello, .mood, .why, .breathe]
         if !(state.digest?.identity ?? []).isEmpty { s.append(.identity) }
-        if state.digest?.vision != nil { s.append(.vision) }
+        s.append(.vision)  // the dream life board: photos live on the phone, so it never waits on the digest
         s += [.obstacle, .plan]
         if state.digest?.mantra != nil { s.append(.mantra) }
         return s + [.wall]
