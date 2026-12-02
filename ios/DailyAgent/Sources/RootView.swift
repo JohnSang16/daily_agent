@@ -12,6 +12,7 @@ struct RootView: View {
     @AppStorage("appearance.light") private var light = false
     @State private var screen: Screen = .dashboard
     @State private var adding = false
+    @State private var keyboard = false
 
     private var motion: Animation { reduceMotion ? .easeOut(duration: 0.2) : Theme.spring }
 
@@ -29,7 +30,7 @@ struct RootView: View {
             }
             .transition(.opacity.combined(with: .scale(scale: 0.985)))
             .id(screen)
-            tabBar.ignoresSafeArea(.keyboard)  // stays at the bottom, behind the keyboard, instead of riding up with it
+            if !keyboard { tabBar.transition(.opacity) }  // hidden while typing so it never rides up on the keyboard
         }
         .overlay(alignment: .top) {
             if let t = state.toast {
@@ -52,6 +53,14 @@ struct RootView: View {
         }
         .onAppear { if !state.configured { screen = .settings } }
         .preferredColorScheme(light ? .light : .dark)
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.15)) { keyboard = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.2)) { keyboard = false }
+        }
+        #endif
     }
 
     private var tabBar: some View { TabBar(screen: $screen) { adding = true } }

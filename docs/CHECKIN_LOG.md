@@ -201,3 +201,7 @@ Tests: 396 passed (AC25.1 and AC25.2 failed first; the old "synced task patch is
 ## 2026-12-02: tab bar stays put when typing
 What: the tab bar ignores the keyboard safe area, so it stays at the bottom behind the keyboard instead of riding up with it when the agent prompt box is focused. The composer drops its tab bar gap while typing.
 Tests: iOS typecheck passed. No backend change.
+
+## 2026-12-02: hide the tab bar while typing
+What: PR #57 didn't hold on the phone: the tab bar still rode up and covered the agent composer, because the whole root stack moves with the keyboard. Now the tab bar hides on keyboardWillShow and comes back on keyboardWillHide, and the composer sits right on the keyboard.
+Tests: macOS typecheck passed, plus a second pass with the iOS keyboard block swapped to macOS notifications. No iOS SDK on this Mac, so not run on the phone yet.
