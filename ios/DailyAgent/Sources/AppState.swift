@@ -21,6 +21,7 @@ final class AppState: ObservableObject {
     @Published var banks: Banks?
     @Published var configured = false
     @Published var reminderStatus = ""
+    @Published var syncStatus = ""
     @Published var weekEvents: [String: [EventItem]] = [:]
     @Published var weekTasks: [RankedTask] = []
     @Published var weekLoaded = false
@@ -401,6 +402,28 @@ final class AppState: ObservableObject {
         let ok = await call { c in try await c.send("DELETE", "/items/\(itemId)") }
         if ok { Task { await loadWeek(); await refresh() } }
         return ok
+    }
+
+    /// Every sync problem once: warnings and digest notes often say the same thing.
+    var syncLines: [String] {
+        var seen = Set<String>()
+        let all = (today?.warnings ?? []).map(warningLine) + (digest?.notes ?? [])
+        return all.filter { seen.insert($0).inserted }
+    }
+
+    /// Runs every source on the host now, then reloads. Names what still failed.
+    func syncAll() async {
+        guard let c = client else { syncStatus = "add the address and token first."; return }
+        syncStatus = "syncing."
+        do {
+            let out = try await c.sync()
+            let failed = out.filter { ($0.value["status"] as? String) == "error" }.keys.sorted()
+                .map { $0.replacingOccurrences(of: "_", with: " ") }
+            await refresh()
+            syncStatus = failed.isEmpty ? "synced." : "still failing: \(failed.joined(separator: ", ")). that one needs a fix on the host."
+        } catch {
+            syncStatus = "could not reach the agent."
+        }
     }
 
     func uploadReminders() async {

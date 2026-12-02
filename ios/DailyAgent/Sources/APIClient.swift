@@ -59,6 +59,12 @@ struct APIClient {
         return try makeDecoder().decode(T.self, from: try await run(try request("POST", path, body: body, timeout: 40)))
     }
 
+    /// POST /sync/all runs every source on the host, so it gets a long timeout.
+    func sync() async throws -> [String: [String: AnyHashable]] {
+        let data = try await run(try request("POST", "/sync/all", timeout: 120))
+        return (try JSONSerialization.jsonObject(with: data) as? [String: [String: AnyHashable]]) ?? [:]
+    }
+
     func getData(_ path: String) async throws -> Data {
         try await run(try request("GET", path))
     }
